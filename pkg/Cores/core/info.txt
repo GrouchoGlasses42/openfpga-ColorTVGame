@@ -1,0 +1,7 @@
+Color TV-Game Simulator for Analogue Pocket.
+
+An independent recreation of the Color TV-Game 6/15, Racing 112 and Block
+Kuzushi game rules, based on the Color TV-Game Simulator libretro core. It is
+not an emulation of the original hardware; gameplay details are approximations.
+
+Not affiliated with, endorsed by, or sponsored by Nintendo.

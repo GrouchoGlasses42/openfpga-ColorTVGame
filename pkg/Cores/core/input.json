@@ -1,0 +1,18 @@
+{
+  "input": {
+    "magic": "APF_VER_1",
+    "controllers": [
+      {
+        "type": "default",
+        "mappings": [
+          { "id": 0, "name": "Confirm / Fire", "key": "pad_btn_a" },
+          { "id": 1, "name": "Back", "key": "pad_btn_b" },
+          { "id": 3, "name": "Fire / Serve", "key": "pad_btn_y" },
+          { "id": 10, "name": "Low Gear (Racing)", "key": "pad_trig_l" },
+          { "id": 11, "name": "High Gear (Racing)", "key": "pad_trig_r" },
+          { "id": 20, "name": "Pause", "key": "pad_btn_start" }
+        ]
+      }
+    ]
+  }
+}

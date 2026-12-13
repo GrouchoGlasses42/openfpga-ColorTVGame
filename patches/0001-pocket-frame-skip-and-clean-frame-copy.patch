@@ -1,0 +1,44 @@
+--- a/src/core.cpp	2026-12-13 14:05:46
++++ b/src/core.cpp	2026-12-13 14:05:46
+@@ -22,6 +22,10 @@
+ #include <filesystem>
+ #include <random>
+ 
++
++// Pocket frontend hook: when set, retro_run advances game logic and audio but
++// skips drawing and the video callback (frame skipping on slow hardware).
++bool ctvg_skip_video = false;
+ 
+ namespace {
+ constexpr unsigned width = ctg::Graphics::width, height = ctg::Graphics::height;
+@@ -526,7 +530,8 @@
+     if (open_test) {
+         test_menu = true;
+         test_choice = 0;
+-        test_background = test_clean_frame;
++        // Without the grid overlay the last frame is already clean.
++        test_background = test_grid ? test_clean_frame : pixels;
+         stop_rumble();
+     }
+     if (test_menu) {
+@@ -785,6 +790,7 @@
+         if (preview || (content_id == 15 && result())) step_demo(content_id);
+         else audio_engine.clear_demo();
+         const auto view = render_state();
++        if (!ctvg_skip_video) {
+         if (detail && !paused && !result()) {
+             if (content_id == 16) renderer.render_block(block);
+             else if (content_id == 15) renderer.render_racing(racing, true, view.racing_player_visible, view.scores);
+@@ -814,9 +820,11 @@
+             renderer.grayscale();
+             if (show_outline) renderer.monochrome_selection_outline(view);
+         }
+-        test_clean_frame = pixels;
++        // A 300 KB copy per frame; only needed while the grid overlay is drawn.
++        if (test_grid) test_clean_frame = pixels;
+         if (test_grid) renderer.test_grid_overlay(content_id == 15, content_id == 16);
+         if (video) video(pixels.data(), width, height, width * sizeof(pixels[0]));
++        }
+         retro_variable stereo_option{"colortvgame_stereo", nullptr};
+         const bool stereo = !original_features && environment && environment(RETRO_ENVIRONMENT_GET_VARIABLE, &stereo_option) &&
+                             stereo_option.value && std::strcmp(stereo_option.value, "Yes") == 0;
