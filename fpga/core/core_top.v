@@ -311,7 +311,6 @@ assign vpll_feed = 1'bZ;
 // for bridge write data, we just broadcast it to all bus devices
 // for bridge read data, we have to mux it
 // add your own devices here
-    wire [31:0] ss_bridge_rd_data;      // save-state blob buffer (savestate_apf)
 always @(*) begin
     casex(bridge_addr)
     default: begin
@@ -319,9 +318,6 @@ always @(*) begin
     end
     32'h10xxxxxx: begin
         bridge_rd_data <= settings_rd_data;
-    end
-    32'h4xxxxxxx: begin
-        bridge_rd_data <= ss_bridge_rd_data;
     end
     32'hF8xxxxxx: begin
         bridge_rd_data <= cmd_bridge_rd_data;
@@ -364,7 +360,7 @@ end
     wire     [31:0] rtc_time_bcd;
     wire            rtc_valid;
 
-    wire            savestate_supported = 1'b1;
+    wire            savestate_supported = 1'b0;
     wire    [31:0]  savestate_addr;
     wire    [31:0]  savestate_size;
     wire    [31:0]  savestate_maxloadsize;
@@ -566,41 +562,19 @@ always @(posedge clk_core_12288) begin
     game_sync <= game_meta;
 end
 
-// Save states (Memories, sleep): the Pocket reads / writes the blob at
-// 0x40000000; savestate_ctrl (in ctvg_core) streams the state through it.
-    wire        ss_save, ss_load, ss_done, ss_fail, ss_buf_we;
-    wire [11:0] ss_buf_addr;
-    wire [31:0] ss_buf_wdata, ss_buf_rdata, ss_bytes;
-savestate_apf #(.AW(12)) savestate_apf_ (
-    .size                   ( ss_bytes ),
-    .clk_74a                ( clk_74a ),
-    .bridge_addr            ( bridge_addr ),
-    .bridge_wr              ( bridge_wr ),
-    .bridge_wr_data         ( bridge_wr_data ),
-    .bridge_rd_data         ( ss_bridge_rd_data ),
-    .savestate_start        ( savestate_start ),
-    .savestate_start_ack    ( savestate_start_ack ),
-    .savestate_start_busy   ( savestate_start_busy ),
-    .savestate_start_ok     ( savestate_start_ok ),
-    .savestate_start_err    ( savestate_start_err ),
-    .savestate_load         ( savestate_load ),
-    .savestate_load_ack     ( savestate_load_ack ),
-    .savestate_load_busy    ( savestate_load_busy ),
-    .savestate_load_ok      ( savestate_load_ok ),
-    .savestate_load_err     ( savestate_load_err ),
-    .savestate_addr         ( savestate_addr ),
-    .savestate_size         ( savestate_size ),
-    .savestate_maxloadsize  ( savestate_maxloadsize ),
-    .clk_core               ( clk_core_12288 ),
-    .save_req               ( ss_save ),
-    .load_req               ( ss_load ),
-    .done                   ( ss_done ),
-    .fail                   ( ss_fail ),
-    .buf_addr               ( ss_buf_addr ),
-    .buf_we                 ( ss_buf_we ),
-    .buf_wdata              ( ss_buf_wdata ),
-    .buf_rdata              ( ss_buf_rdata )
-);
+// No save states (savestate_supported = 0): the command handshake is tied off.
+assign savestate_addr = 32'd0;
+assign savestate_size = 32'd0;
+assign savestate_maxloadsize = 32'd0;
+assign savestate_start_ack = 1'b0;
+assign savestate_start_busy = 1'b0;
+assign savestate_start_ok = 1'b0;
+assign savestate_start_err = 1'b0;
+assign savestate_load_ack = 1'b0;
+assign savestate_load_busy = 1'b0;
+assign savestate_load_ok = 1'b0;
+assign savestate_load_err = 1'b0;
+
 // The Pocket menu pauses the game (osnotify_inmenu, bridge clock domain).
     reg [1:0] inmenu_sync;
 always @(posedge clk_core_12288) inmenu_sync <= {inmenu_sync[0], osnotify_inmenu};
@@ -615,15 +589,6 @@ ctvg_core game (
     .game_valid ( game_sync[5] ),
     .settings   ( settings_sync ),
     .pause      ( inmenu_sync[1] ),
-    .ss_save    ( ss_save ),
-    .ss_load    ( ss_load ),
-    .ss_done    ( ss_done ),
-    .ss_fail    ( ss_fail ),
-    .ss_buf_addr  ( ss_buf_addr ),
-    .ss_buf_we    ( ss_buf_we ),
-    .ss_buf_wdata ( ss_buf_wdata ),
-    .ss_buf_rdata ( ss_buf_rdata ),
-    .ss_bytes   ( ss_bytes ),
     .session_seed ( ),
     .audio_l    ( audio_l ),
     .audio_r    ( audio_r ),

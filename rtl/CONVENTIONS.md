@@ -86,8 +86,7 @@ ROMs.
   passes and the hardware differs (the menu font's gap column showed a bar).
   Guard the index explicitly.
 - Give function arguments and locals names that no signal of the module uses
-  (Verilator's VARHIDDEN warning): a shadowed name once gave the save-state
-  generator a register's wrong width.
+  (Verilator's VARHIDDEN warning).
 
 ## Session (menus and previews)
 
@@ -99,28 +98,6 @@ branch, step_demo, audio calls). Game modules model the C++ objects: the match
 `demo_step` + `demo_new` (Demo's changed_game) for the preview and `pressed0`
 (core.cpp's `pressed`, previous updated every frame) for edge-triggered inputs.
 Each module's header documents its commands.
-
-## Save states
-
-Every register a module assigns in an `always_ff` block is saved and loaded
-through a chain that `tools/gen_savestate.py` writes into the module (code
-between `BEGIN/END save state` markers; don't edit it by hand). After adding,
-removing or resizing a register, run `make savestate`; `make sim` fails until
-the generated code is up to date. Rules:
-
-- Between frame_end (+ the session's commands) and line 300, and from then to
-  the next frame_end, the module must be idle: no register may change while it
-  waits for a command (the controller streams the state in that gap).
-- Give enum types a `typedef` (the load path casts to it).
-- A block RAM (unpacked array larger than 4096 bits) is not chained: list it in
-  `EXCLUDE` in the tool and stream it through a port of `savestate_ctrl.sv`, as
-  the Shooting and Racing generator RAMs are. Give the controller's port
-  priority over the module's own (`ss_mem_sel ? ss_mem_* : own`): the
-  controller holds the select high while the chain rotates, when the chained
-  registers hold other modules' bits, so the module's own write enable, which
-  is computed from them, can't reach the RAM.
-- A new module with state must be reachable from an instance listed in the
-  tool's `CHAINS` (sub-modules are found automatically).
 
 ## Ownership
 

@@ -53,8 +53,7 @@ module racing_test_top (
     input  logic [7:0]         y,
     output logic [23:0]        rgb
 );
-    racing_logic game (.*, .ss_ld(1'b0), .ss_d('0), .ss_q(),   // save states: not used here
-                       .ss_mem_sel(1'b0), .ss_mem_addr('0), .ss_mem_we(1'b0), .ss_mem_wdata('0), .ss_mem_q());
+    racing_logic game (.*);
     assign digital_rem1 = game.digital_rem1;
     assign digital_rem2 = game.digital_rem2;
     racing_render render (.*);

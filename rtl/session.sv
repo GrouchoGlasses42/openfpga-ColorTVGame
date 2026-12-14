@@ -24,11 +24,6 @@
 //   audio commands for the next audio frame, then the menu display list.
 // Everything it changes is stable before the next frame's first active line.
 module session (
-    // BEGIN save state ports (tools/gen_savestate.py)
-    input  logic           ss_ld,   // load the chain from ss_d this clock
-    input  logic [1020:0]  ss_d,
-    output logic [1020:0]  ss_q,
-    // END save state ports
     input  logic               clk,
     input  logic               reset,
     input  logic               frame_end,
@@ -110,9 +105,7 @@ module session (
     output logic [9*ROW_BITS-1:0] rows,
     output logic               darken, hl_valid, up_arrow, down_arrow, gray, outline,
     output logic [8:0]         hl_x0, hl_x1,
-    output logic [7:0]         hl_y0, hl_y1,
-
-    output logic               idle                // waiting for frame_end (save states)
+    output logic [7:0]         hl_y0, hl_y1
 );
     // Row record: {valid, ty[7:0], ax[8:0], aend[8:0], abase[9:0], bx[8:0], bend[8:0], bbase[9:0], arrows, color[1:0]}
     localparam int ROW_BITS = 1 + 8 + 9 + 9 + 10 + 9 + 9 + 10 + 1 + 2;
@@ -530,7 +523,6 @@ module session (
         ST_CMD, ST_WAIT
     } state_t;
     state_t state, ret;
-    assign idle = state == ST_IDLE;
     cmd_t   cmd;
     logic [1:0] wait_count;
 
@@ -1152,130 +1144,5 @@ module session (
                 default: state <= ST_IDLE;
             endcase
         end
-        // BEGIN save state (tools/gen_savestate.py)
-        if (ss_ld) begin
-            a_bonus_x <= ss_d[11:0];
-            a_clear_demo <= ss_d[12:12];
-            a_clear_game_tone <= ss_d[13:13];
-            a_collision_x <= ss_d[25:14];
-            a_demo_events <= ss_d[30:26];
-            a_demo_shooting <= ss_d[31:31];
-            a_demo_x <= ss_d[43:32];
-            a_finished <= ss_d[44:44];
-            a_game_events <= ss_d[49:45];
-            a_game_shooting <= ss_d[50:50];
-            a_game_x <= ss_d[62:51];
-            a_paused <= ss_d[63:63];
-            a_preview <= ss_d[64:64];
-            a_racing_bonus <= ss_d[65:65];
-            a_racing_collision <= ss_d[66:66];
-            a_racing_start <= ss_d[67:67];
-            a_stereo <= ss_d[68:68];
-            bad_r <= ss_d[69:69];
-            balls_idx <= ss_d[71:70];
-            block_mode <= ss_d[73:72];
-            block_save <= ss_d[74:74];
-            build_slot <= ss_d[78:75];
-            cmd <= cmd_t'(ss_d[83:79]);
-            darken <= ss_d[84:84];
-            demo_new <= ss_d[85:85];
-            demo_running <= ss_d[86:86];
-            demo_stepped <= ss_d[87:87];
-            detail <= ss_d[88:88];
-            down_arrow <= ss_d[89:89];
-            from_preview <= ss_d[90:90];
-            game_cmd <= cmd_t'(ss_d[95:91]);
-            game_cmd2 <= cmd_t'(ss_d[100:96]);
-            game_cmd_restart <= ss_d[101:101];
-            game_stepped <= ss_d[102:102];
-            gray <= ss_d[103:103];
-            hidden <= ss_d[104:104];
-            hl_valid <= ss_d[105:105];
-            hl_x0 <= ss_d[114:106];
-            hl_x1 <= ss_d[123:115];
-            hl_y0 <= ss_d[131:124];
-            hl_y1 <= ss_d[139:132];
-            hs <= ss_d[140:140];
-            ice <= ss_d[141:141];
-            id <= ss_d[146:142];
-            inactivity <= ss_d[156:147];
-            k1 <= ss_d[172:157];
-            k2 <= ss_d[188:173];
-            loaded <= ss_d[189:189];
-            menu_choice <= ss_d[193:190];
-            more_r <= ss_d[194:194];
-            nav_unused <= ss_d[204:195];
-            opp_modes[0] <= ss_d[206:205];
-            opp_modes[1] <= ss_d[208:207];
-            opp_modes[2] <= ss_d[210:209];
-            opp_modes[3] <= ss_d[212:211];
-            opp_modes[4] <= ss_d[214:213];
-            opp_modes[5] <= ss_d[216:215];
-            opp_modes[6] <= ss_d[218:217];
-            opp_modes[7] <= ss_d[220:219];
-            opp_modes[8] <= ss_d[222:221];
-            opp_modes[9] <= ss_d[224:223];
-            opp_modes[10] <= ss_d[226:225];
-            opp_modes[11] <= ss_d[228:227];
-            opp_modes[12] <= ss_d[230:229];
-            opp_modes[13] <= ss_d[232:231];
-            orig <= ss_d[233:233];
-            orig_changed <= ss_d[234:234];
-            outline <= ss_d[235:235];
-            pause_choice <= ss_d[237:236];
-            paused <= ss_d[238:238];
-            pressed <= ss_d[248:239];
-            previous <= ss_d[258:249];
-            race_mode <= ss_d[260:259];
-            race_speed <= ss_d[262:261];
-            rally_x_before <= ss_d[274:263];
-            repeat_dir <= ss_d[276:275];
-            repeat_frames <= ss_d[282:277];
-            repeat_menu <= ss_d[285:283];
-            result_choice <= ss_d[286:286];
-            ret <= state_t'(ss_d[291:287]);
-            rows <= ss_d[903:292];
-            rrf <= ss_d[908:904];
-            s_color <= ss_d[909:909];
-            s_demo_sounds <= ss_d[910:910];
-            s_fire <= ss_d[911:911];
-            s_original <= ss_d[912:912];
-            s_sensitivity <= ss_d[921:913];
-            s_stereo <= ss_d[922:922];
-            saved_bcd <= ss_d[934:923];
-            saved_prev <= ss_d[950:935];
-            seed_base <= ss_d[982:951];
-            shoot_dir <= ss_d[984:983];
-            shoot_size <= ss_d[986:985];
-            shoot_speed <= ss_d[988:987];
-            shoot_target <= ss_d[991:989];
-            shots <= ss_d[999:992];
-            sp0 <= ss_d[1000:1000];
-            sp1 <= ss_d[1001:1001];
-            state <= state_t'(ss_d[1006:1002]);
-            suppress <= ss_d[1007:1007];
-            up_arrow <= ss_d[1008:1008];
-            wait_count <= ss_d[1010:1009];
-            wall_r <= ss_d[1011:1011];
-            win_score <= ss_d[1019:1012];
-            zig_r <= ss_d[1020:1020];
-        end
-        // END save state
     end
-    // BEGIN save state chain (tools/gen_savestate.py)
-    assign ss_q[1020:0] = {zig_r, win_score, wall_r, wait_count, up_arrow, suppress, state, sp1, sp0, shots,
-        shoot_target, shoot_speed, shoot_size, shoot_dir, seed_base, saved_prev, saved_bcd,
-        s_stereo, s_sensitivity, s_original, s_fire, s_demo_sounds, s_color, rrf, rows, ret,
-        result_choice, repeat_menu, repeat_frames, repeat_dir, rally_x_before, race_speed,
-        race_mode, previous, pressed, paused, pause_choice, outline, orig_changed, orig,
-        opp_modes[13], opp_modes[12], opp_modes[11], opp_modes[10], opp_modes[9], opp_modes[8],
-        opp_modes[7], opp_modes[6], opp_modes[5], opp_modes[4], opp_modes[3], opp_modes[2],
-        opp_modes[1], opp_modes[0], nav_unused, more_r, menu_choice, loaded, k2, k1, inactivity,
-        id, ice, hs, hl_y1, hl_y0, hl_x1, hl_x0, hl_valid, hidden, gray, game_stepped,
-        game_cmd_restart, game_cmd2, game_cmd, from_preview, down_arrow, detail, demo_stepped,
-        demo_running, demo_new, darken, cmd, build_slot, block_save, block_mode, balls_idx, bad_r,
-        a_stereo, a_racing_start, a_racing_collision, a_racing_bonus, a_preview, a_paused,
-        a_game_x, a_game_shooting, a_game_events, a_finished, a_demo_x, a_demo_shooting,
-        a_demo_events, a_collision_x, a_clear_game_tone, a_clear_demo, a_bonus_x};
-    // END save state chain
 endmodule

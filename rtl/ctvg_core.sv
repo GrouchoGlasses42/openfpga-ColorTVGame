@@ -33,17 +33,6 @@ module ctvg_core (
     input  logic [255:0] settings,     // settings_regs values, synchronised
     input  logic         pause,        // Pocket menu open (synchronised): no frames run
 
-    // save states (savestate_apf.sv, core side)
-    input  logic         ss_save,      // one-cycle requests
-    input  logic         ss_load,
-    output logic         ss_done,      // one-cycle pulse, ss_fail with it
-    output logic         ss_fail,
-    output logic [11:0]  ss_buf_addr,  // blob buffer, registered read
-    output logic         ss_buf_we,
-    output logic [31:0]  ss_buf_wdata,
-    input  logic [31:0]  ss_buf_rdata,
-    output logic [31:0]  ss_bytes,     // blob size in bytes (constant)
-
     output logic [23:0]  video_rgb,
     output logic         video_de,
     output logic         video_vs,
@@ -53,17 +42,6 @@ module ctvg_core (
     output logic         audio_strobe, // new sample (every 256 clocks)
     output logic [31:0]  session_seed  // test hook: the seed the session started with
 );
-    // BEGIN save state chains (tools/gen_savestate.py)
-    // Chain roots for rtl/savestate_ctrl.sv: SS_GAME (session, games and
-    // visible_before_render) and SS_AUDIO (audio_engine). SS_LAYOUT changes
-    // whenever the saved registers change, so older saves are refused.
-    localparam int SS_GAME_W = 3770, SS_AUDIO_W = 908;
-    localparam logic [31:0] SS_LAYOUT = 32'h4fd4cbfd;
-    logic                  ss_game_ld, ss_audio_ld;
-    logic [SS_GAME_W-1:0]  ss_game_d, ss_game_q;
-    logic [SS_AUDIO_W-1:0] ss_audio_d, ss_audio_q;
-    assign ss_game_q[0:0] = {visible_before_render};
-    // END save state chains
     localparam int HTotal = 400, VTotal = 512, HStart = 10, VStart = 10, HActive = 320, VActive = 240;
     localparam int OverlayDelay = 5;
 
@@ -164,7 +142,6 @@ module ctvg_core (
     assign busy = is_rally ? rally_busy : is_shooting ? shoot_busy : is_racing ? race_busy : is_block && block_busy;
 
     session session_ (
-        .ss_ld(ss_game_ld), .ss_d(ss_game_d[1021:1]), .ss_q(ss_game_q[1021:1]), // save state (tools/gen_savestate.py)
         .clk, .reset(!reset_n), .frame_end, .game_valid, .game_id, .keys1(buttons1), .keys2(buttons2), .seed_counter,
         .set_color, .set_demo_sounds, .set_stereo, .set_fire_sound, .set_original, .set_sensitivity, .sensitivity,
         .busy,
@@ -188,11 +165,10 @@ module ctvg_core (
         .a_game_shooting, .a_game_x, .a_bonus_x, .a_collision_x, .a_clear_demo, .a_demo_events,
         .a_demo_shooting, .a_demo_x, .a_preview, .a_finished, .a_paused, .a_stereo,
         .rows(menu_rows), .darken, .hl_valid, .up_arrow, .down_arrow, .gray, .outline,
-        .hl_x0, .hl_x1, .hl_y0, .hl_y1, .idle(session_idle));
+        .hl_x0, .hl_x1, .hl_y0, .hl_y1);
 
     // ---------------------------------------------------------------- rally games (0-13): match and preview
     rally_game rally (
-        .ss_ld(ss_game_ld), .ss_d(ss_game_d[1675:1022]), .ss_q(ss_game_q[1675:1022]), // save state (tools/gen_savestate.py)
         .clk, .reset(!reset_n || rally_reset), .step(rally_step), .demo_step(rally_demo), .demo_new,
         .busy(rally_busy),
         .game_id(content[3:0]), .opponent_mode,
@@ -247,7 +223,6 @@ module ctvg_core (
     // ---------------------------------------------------------------- Block Kuzushi (16): match and preview share one instance
     logic [23:0] block_rgb;
     block_logic block (
-        .ss_ld(ss_game_ld), .ss_d(ss_game_d[1932:1676]), .ss_q(ss_game_q[1932:1676]), // save state (tools/gen_savestate.py)
         .clk, .reset(!reset_n || block_reset), .step(block_step), .demo_mode(block_demo_mode), .demo_new,
         .busy(block_busy),
         .buttons0(player1), .pressed0, .buttons1(player2), .balls_option, .sensitivity, .digital_remainder(),
@@ -276,7 +251,6 @@ module ctvg_core (
     logic [23:0]        shoot_rgb;
 
     shooting_pair shooting (
-        .ss_ld(ss_game_ld), .ss_d(ss_game_d[2739:1933]), .ss_q(ss_game_q[2739:1933]), // save state (tools/gen_savestate.py)
         .clk, .seed_load(shoot_seed), .reset(shoot_start), .resolve(shoot_resolve), .restart(shoot_restart),
         .step(shoot_step), .demo_step(shoot_demo), .demo_new, .busy(shoot_busy), .step_done(), .demo_step_done(),
         .buttons0(player1), .buttons1(player2), .pressed0, .sensitivity, .seed(seed_shoot), .original,
@@ -286,9 +260,7 @@ module ctvg_core (
         .shooter_y, .target_y, .shot_y, .shot_x,
         .shots_tens, .shots_ones, .hits_tens, .hits_ones, .shots_ge10, .shots_ge20, .hits_ge10, .hits_ge20(),
         .finished(shoot_finished), .events(), .audio_events(shoot_audio_events), .player1_shot(),
-        .game_shot_x(shoot_game_x), .demo_events(), .demo_audio_events(shoot_demo_events), .demo_shot_x(shoot_demo_x),
-        .ss_mem_sel(ss_shoot_sel), .ss_mem_addr(ss_shoot_addr), .ss_mem_we(ss_shoot_we),
-        .ss_mem_wdata(ss_shoot_wdata), .ss_mem_q(ss_shoot_q));
+        .game_shot_x(shoot_game_x), .demo_events(), .demo_audio_events(shoot_demo_events), .demo_shot_x(shoot_demo_x));
 
     shooting_render shooting_render_ (
         .x(visible_x), .y(visible_y), .show_score(shoot_show_score), .hit(shoot_hit), .shooter_y, .small_shooter,
@@ -313,7 +285,6 @@ module ctvg_core (
     logic [23:0] race_rgb;
 
     racing_logic racing (
-        .ss_ld(ss_game_ld), .ss_d(ss_game_d[3769:2740]), .ss_q(ss_game_q[3769:2740]), // save state (tools/gen_savestate.py)
         .clk, .reset(!reset_n), .cmd_init(race_init), .cmd_game_start(race_start_cmd), .cmd_game_reset(race_reset),
         .cmd_game_step(race_step), .cmd_demo_step(race_demo), .from_preview, .demo_new,
         .game_seed(seed_race), .demo_seed(seed_demo_race), .busy(race_busy),
@@ -333,9 +304,7 @@ module ctvg_core (
         .frames_remaining(), .road_position(), .road_seed(), .path_position(), .extra_path_position(),
         .path_direction(), .extra_path_direction(), .blink_samples(), .blink_samples2(), .wiggle_offset(),
         .wiggle_offset2(), .wiggle_frame(), .wiggle_frame2(), .game_cfg(), .demo_cfg(), .high_gear_speed(),
-        .mt_game(), .mt_game_road(), .mt_demo(), .mt_demo_road(),
-        .ss_mem_sel(ss_race_sel), .ss_mem_addr(ss_race_addr), .ss_mem_we(ss_race_we),
-        .ss_mem_wdata(ss_race_wdata), .ss_mem_q(ss_race_q));
+        .mt_game(), .mt_game_road(), .mt_demo(), .mt_demo_road());
 
     racing_render racing_render_ (
         .x(visible_x), .y(visible_y), .st_two_players, .st_narrow, .st_more_cars, .road_scroll,
@@ -346,7 +315,6 @@ module ctvg_core (
 
     // ---------------------------------------------------------------- sound
     audio_engine audio (
-        .ss_ld(ss_audio_ld), .ss_d(ss_audio_d[907:0]), .ss_q(ss_audio_q[907:0]), // save state (tools/gen_savestate.py)
         .clk, .reset(!reset_n), .frame(audio_frame && loaded),
         .clear_game_tone(a_clear_game_tone), .game_events(a_game_events), .game_shooting(a_game_shooting),
         .game_x(a_game_x), .shooting_fire_sound(fire_sound),
@@ -359,26 +327,6 @@ module ctvg_core (
         .sample_l(audio_l), .sample_r(audio_r), .sample_strobe(audio_strobe),
         .racing_starting, .racing_recovering, .racing_player_visible);
 
-    // ---------------------------------------------------------------- save states
-    // Game chain and RAMs at line 300 (the frame's game work ends within 3,300
-    // clocks of frame_end, i.e. by line 259), audio chain at line 9, x = 200
-    // (after the frame's last sample, registered at x = 156).
-    logic        session_idle;
-    logic        ss_shoot_sel, ss_shoot_we, ss_race_sel, ss_race_we;
-    logic [10:0] ss_shoot_addr;
-    logic [11:0] ss_race_addr;
-    logic [31:0] ss_shoot_wdata, ss_shoot_q, ss_race_wdata, ss_race_q;
-    savestate_ctrl #(.GAME_W(SS_GAME_W), .AUDIO_W(SS_AUDIO_W), .LAYOUT(SS_LAYOUT),
-                     .P0Line(300), .P1Line(VStart - 1), .P1X(200)) savestate (
-        .clk, .reset(!reset_n), .x_count, .y_count, .idle(session_idle && !busy), .game_valid, .game_id,
-        .save_req(ss_save), .load_req(ss_load), .done(ss_done), .fail(ss_fail), .active(), .bytes(ss_bytes),
-        .buf_addr(ss_buf_addr), .buf_we(ss_buf_we), .buf_wdata(ss_buf_wdata), .buf_rdata(ss_buf_rdata),
-        .game_ld(ss_game_ld), .game_d(ss_game_d), .game_q(ss_game_q),
-        .audio_ld(ss_audio_ld), .audio_d(ss_audio_d), .audio_q(ss_audio_q),
-        .shoot_sel(ss_shoot_sel), .shoot_addr(ss_shoot_addr), .shoot_we(ss_shoot_we),
-        .shoot_wdata(ss_shoot_wdata), .shoot_q(ss_shoot_q),
-        .race_sel(ss_race_sel), .race_addr(ss_race_addr), .race_we(ss_race_we),
-        .race_wdata(ss_race_wdata), .race_q(ss_race_q));
 
     // ---------------------------------------------------------------- picture: game, then menus
     logic [23:0] pixel, overlay_rgb;
@@ -424,10 +372,5 @@ module ctvg_core (
 
             if (audio_frame) visible_before_render <= racing_player_visible;
         end
-        // BEGIN save state (tools/gen_savestate.py)
-        if (ss_game_ld) begin
-            visible_before_render <= ss_game_d[0:0];
-        end
-        // END save state
     end
 endmodule

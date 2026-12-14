@@ -58,11 +58,6 @@
 // (collision period 100 / 200, alternating point / win), and sim/audio_test.cpp
 // compares all of them in full, sample by sample, with zero differences.
 module audio_engine (
-    // BEGIN save state ports (tools/gen_savestate.py)
-    input  logic           ss_ld,   // load the chain from ss_d this clock
-    input  logic [ 907:0]  ss_d,
-    output logic [ 907:0]  ss_q,
-    // END save state ports
     input  logic               clk,                 // 12.288 MHz
     input  logic               reset,               // ctg::Audio construction
     input  logic               frame,               // one cycle, every 204,800 clocks
@@ -295,19 +290,6 @@ module audio_engine (
             s_collision <= collision; s_alternating <= alternating; s_tone_x <= tone_x;
             s_filtered <= filtered; s_previous_input <= previous_input;
         end
-        // BEGIN save state (tools/gen_savestate.py)
-        if (ss_ld) begin
-            s_alternating <= ss_d[0:0];
-            s_collision <= ss_d[1:1];
-            s_filtered <= ss_d[51:2];
-            s_period <= ss_d[59:52];
-            s_phase <= ss_d[75:60];
-            s_previous_input <= ss_d[90:76];
-            s_remaining <= ss_d[104:91];
-            s_tone_x <= ss_d[116:105];
-            s_total <= ss_d[130:117];
-        end
-        // END save state
     end
 
     always_ff @(posedge clk) begin
@@ -495,83 +477,5 @@ module audio_engine (
                 default: ;
             endcase
         end
-        // BEGIN save state (tools/gen_savestate.py)
-        if (ss_ld) begin
-            alternating <= ss_d[131:131];
-            bonus_phase <= ss_d[147:132];
-            bonus_q <= ss_d[148:148];
-            bonus_sample <= ss_d[164:149];
-            bonus_x <= ss_d[176:165];
-            bonus_x_q <= ss_d[188:177];
-            clear_demo_q <= ss_d[189:189];
-            clear_q <= ss_d[190:190];
-            collision <= ss_d[191:191];
-            collision_q <= ss_d[192:192];
-            collision_x_q <= ss_d[204:193];
-            crash_phase <= ss_d[220:205];
-            crash_sample <= ss_d[237:221];
-            crash_x <= ss_d[249:238];
-            demo_active <= ss_d[250:250];
-            demo_events_q <= ss_d[255:251];
-            demo_shooting_q <= ss_d[256:256];
-            demo_x_q <= ss_d[268:257];
-            engine_band <= ss_d[270:269];
-            engine_frequency <= ss_d[279:271];
-            engine_num <= ss_d[293:280];
-            engine_phase <= ss_d[309:294];
-            engine_x_q <= ss_d[321:310];
-            events_q <= ss_d[326:322];
-            filtered <= ss_d[376:327];
-            finished_q <= ss_d[377:377];
-            fire_q <= ss_d[378:378];
-            game_x_q <= ss_d[390:379];
-            id_q <= ss_d[395:391];
-            mono <= ss_d[411:396];
-            negative_out <= ss_d[412:412];
-            paused_q <= ss_d[413:413];
-            period <= ss_d[421:414];
-            phase <= ss_d[437:422];
-            position <= ss_d[449:438];
-            preview_q <= ss_d[450:450];
-            previous_input <= ss_d[465:451];
-            racing_on <= ss_d[466:466];
-            racing_player_visible <= ss_d[467:467];
-            racing_recovering <= ss_d[468:468];
-            racing_starting <= ss_d[469:469];
-            remaining <= ss_d[483:470];
-            sample_l <= ss_d[499:484];
-            sample_r <= ss_d[515:500];
-            sample_strobe <= ss_d[516:516];
-            scaled_l <= ss_d[539:517];
-            scaled_r <= ss_d[562:540];
-            shooting_q <= ss_d[563:563];
-            speed_q <= ss_d[571:564];
-            start_phase <= ss_d[587:572];
-            start_q <= ss_d[588:588];
-            start_sample <= ss_d[606:589];
-            stereo_q <= ss_d[607:607];
-            tone_faded <= ss_d[666:608];
-            tone_input <= ss_d[681:667];
-            tone_magnitude <= ss_d[730:682];
-            tone_negative <= ss_d[731:731];
-            tone_on <= ss_d[732:732];
-            tone_product <= ss_d[831:733];
-            tone_sum <= ss_d[881:832];
-            tone_x <= ss_d[893:882];
-            total <= ss_d[907:894];
-        end
-        // END save state
     end
-    // BEGIN save state chain (tools/gen_savestate.py)
-    assign ss_q[907:0] = {total, tone_x, tone_sum, tone_product, tone_on, tone_negative, tone_magnitude, tone_input,
-        tone_faded, stereo_q, start_sample, start_q, start_phase, speed_q, shooting_q, scaled_r,
-        scaled_l, sample_strobe, sample_r, sample_l, remaining, racing_starting, racing_recovering,
-        racing_player_visible, racing_on, previous_input, preview_q, position, phase, period,
-        paused_q, negative_out, mono, id_q, game_x_q, fire_q, finished_q, filtered, events_q,
-        engine_x_q, engine_phase, engine_num, engine_frequency, engine_band, demo_x_q,
-        demo_shooting_q, demo_events_q, demo_active, crash_x, crash_sample, crash_phase,
-        collision_x_q, collision_q, collision, clear_q, clear_demo_q, bonus_x_q, bonus_x,
-        bonus_sample, bonus_q, bonus_phase, alternating, s_total, s_tone_x, s_remaining,
-        s_previous_input, s_phase, s_period, s_filtered, s_collision, s_alternating};
-    // END save state chain
 endmodule

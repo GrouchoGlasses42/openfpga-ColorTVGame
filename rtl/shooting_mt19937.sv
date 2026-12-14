@@ -19,11 +19,6 @@
 module shooting_mt19937 #(
     parameter int BANKS = 1
 ) (
-    // BEGIN save state ports (tools/gen_savestate.py)
-    input  logic           ss_ld,   // load the chain from ss_d this clock
-    input  logic [ 160:0]  ss_d,
-    output logic [ 160:0]  ss_q,
-    // END save state ports
     input  logic        clk,
     input  logic        reset,   // synchronous: (re)seed generator `bank` with `seed`
     input  logic [31:0] seed,
@@ -31,13 +26,7 @@ module shooting_mt19937 #(
     input  logic        bank,    // generator for this reset / next (BANKS = 2)
     output logic        busy,
     output logic        valid,   // one-cycle pulse: `value` holds the new output
-    output logic [31:0] value,
-    // save states (savestate_ctrl.sv): direct access to the state RAM while idle
-    input  logic        ss_mem_sel,
-    input  logic [10:0] ss_mem_addr,   // {bank, word}
-    input  logic        ss_mem_we,
-    input  logic [31:0] ss_mem_wdata,
-    output logic [31:0] ss_mem_q       // registered read, 1 clock
+    output logic [31:0] value
 );
     localparam int N = 624, M = 397;
     localparam int AW = BANKS > 1 ? 11 : 10;
@@ -53,14 +42,10 @@ module shooting_mt19937 #(
     logic [AW-1:0] raddr, waddr;
     logic [31:0]   rdata, wdata;
     logic          we;
-    logic [AW-1:0] ram_waddr, ram_raddr;
-    assign ram_waddr = ss_mem_sel ? AW'(ss_mem_addr) : waddr;
-    assign ram_raddr = ss_mem_sel ? AW'(ss_mem_addr) : raddr;
     always_ff @(posedge clk) begin
-        if (ss_mem_sel ? ss_mem_we : we) mem[ram_waddr] <= ss_mem_sel ? ss_mem_wdata : wdata;
-        rdata <= mem[ram_raddr];
+        if (we) mem[waddr] <= wdata;
+        rdata <= mem[raddr];
     end
-    assign ss_mem_q = rdata;
 
     // Per generator: k mod 624 (the word replaced by the next output),
     // (k + 1) mod 624 and (k + 397) mod 624.
@@ -151,26 +136,5 @@ module shooting_mt19937 #(
                 default: stage <= Ready;
             endcase
         end
-        // BEGIN save state (tools/gen_savestate.py)
-        if (ss_ld) begin
-            cur <= ss_d[0:0];
-            far_bank[0] <= ss_d[10:1];
-            far_bank[1] <= ss_d[20:11];
-            index1_bank[0] <= ss_d[30:21];
-            index1_bank[1] <= ss_d[40:31];
-            index_bank[0] <= ss_d[50:41];
-            index_bank[1] <= ss_d[60:51];
-            seed_word <= ss_d[92:61];
-            stage <= stage_t'(ss_d[95:93]);
-            valid <= ss_d[96:96];
-            value <= ss_d[128:97];
-            word0_upper <= ss_d[129:129];
-            word1_lower <= ss_d[160:130];
-        end
-        // END save state
     end
-    // BEGIN save state chain (tools/gen_savestate.py)
-    assign ss_q[160:0] = {word1_lower, word0_upper, value, valid, stage, seed_word, index_bank[1], index_bank[0],
-        index1_bank[1], index1_bank[0], far_bank[1], far_bank[0], cur};
-    // END save state chain
 endmodule

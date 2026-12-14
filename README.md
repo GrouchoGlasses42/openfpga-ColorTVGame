@@ -28,8 +28,7 @@ sample) against the simulator:
 | Block Kuzushi (16), match and preview | `make sim-block` |
 | Sound (game and preview tones, Racing timers), I2S output | `make sim-audio sim-i2s` |
 | `.ctg` loading | `make sim-loader` |
-| Whole core vs the real libretro core (core.cpp), scripted sessions, save states | `make sim-core` |
-| Save states, Pocket side (APF handshake, blob buffer) | `make sim-savestate-apf` |
+| Whole core vs the real libretro core (core.cpp), scripted sessions, pause | `make sim-core` |
 
 `sim-core` compiles the simulator's libretro core (with `patches/` applied to a
 copy in `build/sim-upstream`) into the testbench and drives it as a frontend:
@@ -70,9 +69,8 @@ demo; any button brings the menu back.
   player 2 steers with controller 2, or Y (left) / A (right) on the handheld.
 - Block Kuzushi: D-pad left/right, A or Y serves.
 
-Memories (save states) and sleep work in every screen. Opening the Pocket
-menu pauses the game, so a Memory holds the moment the menu was opened; a
-Memory loads only into the game file it was made with.
+Opening the Pocket menu pauses the game. There are no save states
+(Memories) or sleep.
 
 Core Settings, the simulator's frontend options that apply on the Pocket
 (`tools/gen_interact.py`, decoded in `rtl/ctvg_core.sv`; a list's value 0 is
@@ -97,7 +95,6 @@ rtl/shooting_*.sv      Shooting Game
 rtl/racing_*.sv        Racing 112
 rtl/block_*.sv         Block Kuzushi
 rtl/audio_engine.sv    ctg::Audio; rtl/i2s_out.sv the Pocket's audio interface
-rtl/savestate_*.sv     save states: state streaming (ctrl) and the Pocket side (apf)
 rtl/CONVENTIONS.md     interfaces and rules every game module follows
 sim/                   Verilator testbenches against the simulator's C++
 fpga/                  Quartus project: Analogue core template (apf/, core/)
@@ -112,8 +109,8 @@ Everything runs in pinned Docker images:
 
 ```sh
 make sim        # Verilator tests vs the simulator (verilator/verilator, arm64); sim-core's
-                # sessions at a quarter of their length with one save each; logs in build/sim-out/
-make sim-full   # the same with sim-core at full length and two saves each (~2 h): before a release
+                # sessions at a quarter of their length; logs in build/sim-out/
+make sim-full   # the same with sim-core at full length: before a release
 make bitstream  # Quartus Prime Lite 21.1.1 (ghcr.io/drizzt/quartus, as the NES core)
 make package    # build/sdcard/ and build/groucho.ColorTVGame_0.2.0.zip
 ```
@@ -129,37 +126,3 @@ core installs as `Cores/groucho.ColorTVGame`.
   from the soft-CPU version: other widths (322) garbled fine detail on the
   screen even though screenshots looked clean.
 - Display modes: CRT Trinitron and PC Engine LT, as in the NES core.
-
-## Save states
-
-The simulator itself has none ("by design"), so they are the core's own; the
-APF protocol is the one of groucho's NintendoArcade core (0x00A0 / 0x00A4,
-blob at bridge address 0x40000000).
-
-- What is saved: every register of the session, the games and the sound
-  engine, plus the Shooting and Racing random-number RAMs (15,580 bytes). Not
-  saved: video timing and the audio sample counters, which are locked to the
-  frame, and the Core Settings, which stay as set on the Pocket (loading a
-  Memory made with other settings behaves as if they were changed right after
-  it).
-- When: the game state only changes right after each frame's last line (the
-  session and the games finish within ~3,300 clocks); the sound engine renders
-  a frame's 800 samples from line 10 and is done 244 clocks before the next
-  frame's line 10. `rtl/savestate_ctrl.sv` streams the game state at line 300
-  and the sound state at line 9, x = 200, for saving and loading alike, so a
-  loaded state continues exactly as the saved one did.
-- How: `tools/gen_savestate.py` (run by `make savestate`) chains each state
-  module's registers, found in the elaborated design (Verilator
-  `--json-only`), and writes the load paths into the RTL between
-  `BEGIN/END save state` markers. The controller rotates the chains 32 bits
-  per clock (saving) or shifts the blob in (loading). `make sim` fails if the
-  generated code is stale, so a register added to a module is never left out:
-  run `make savestate` after changing a module's registers.
-- The blob starts with a magic word, a signature of the register layout and
-  the game file's ID; a Memory from another core version or another game file
-  is refused.
-- `sim-core` saves twice per session while comparing with the simulator (the
-  save changes nothing), then checks that fresh hardware loading the save
-  (wake from sleep), and hardware that played other input first and loads it
-  while paused, repeat the next 120 frames picture for picture and sample for
-  sample; that hardware then saves while paused and rewinds to it.

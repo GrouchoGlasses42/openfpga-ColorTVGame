@@ -1,7 +1,6 @@
 # Color TV-Game for Analogue Pocket: native FPGA core.
 #
 #   make sim        Verilator tests against the Color TV-Game Simulator (C++ reference)
-#   make savestate  regenerate the save-state chains after changing a module's registers
 #   make bitstream  FPGA bitstream (Quartus Prime Lite 21.1.1 in Docker)
 #   make package    SD card layout in build/sdcard/ and a zip in build/
 #
@@ -31,34 +30,13 @@ VERILATOR_FLAGS = --cc --exe --build -j 8 -O3 -Wall -Wno-fatal -Wno-WIDTHEXPAND 
 REFERENCE_SOURCES = $(addprefix /work/$(UPSTREAM_SRC)/,renderer.cpp graphics.cpp tennis_b.cpp shooting.cpp racing.cpp block_kuzushi.cpp audio.cpp opponent.cpp)
 
 # Each sim/*.mk adds its own sim-<name> targets and appends them to SIM_TARGETS.
-SIM_TARGETS = savestate-check sim-render sim-tennis sim-core
+SIM_TARGETS = sim-render sim-tennis sim-core
 -include $(wildcard sim/*.mk)
-
-# ---------------------------------------------------------------- save states
-# tools/gen_savestate.py writes the save-state register chains into the RTL,
-# from the register lists of the elaborated design (Verilator --json-only on a
-# copy of the RTL without the generated code).
-SS_DIR = build/savestate
-define SAVESTATE_RUN
-	rm -rf $(SS_DIR) && mkdir -p $(SS_DIR)
-	python3 -I tools/gen_savestate.py strip rtl $(SS_DIR)/rtl
-	docker run --rm -v "$(CURDIR)":/work:ro -v "$(CURDIR)/$(SS_DIR)":/out -w /work --entrypoint bash $(VERILATOR_IMAGE) -c \
-	    "verilator --json-only -Wno-fatal --top-module ctvg_core $(SS_DIR)/rtl/*.sv --json-only-output /out/core.json -Mdir /tmp/obj > /out/verilator.log 2>&1" \
-	    || (cat $(SS_DIR)/verilator.log; exit 1)
-	python3 -I tools/gen_savestate.py apply $(SS_DIR)/core.json $(SS_DIR)/rtl rtl $(1)
-endef
-
-savestate:
-	$(call SAVESTATE_RUN,)
-
-savestate-check:
-	$(call SAVESTATE_RUN,--check)
 
 # Two lanes: the end-to-end test (sim-core, whose sessions run in parallel)
 # next to the module tests one after another. Each target's output goes to
 # build/sim-out/<target>.log; a summary follows. sim-core runs its sessions at
-# CORE_SCALE percent of their length (25 by default, one save each; make
-# sim-full: 100, two saves each).
+# CORE_SCALE percent of their length (25 by default; make sim-full: 100).
 SIM_LANE = $(filter-out sim-core,$(SIM_TARGETS))
 sim:
 	@mkdir -p build/sim-out
@@ -157,4 +135,4 @@ package: $(FPGA_DIR)/colortvgame.rev
 clean:
 	rm -rf build/fpga build/sdcard
 
-.PHONY: sim sim-full savestate savestate-check sim-render sim-tennis sim-core bitstream package clean
+.PHONY: sim sim-full sim-render sim-tennis sim-core bitstream package clean

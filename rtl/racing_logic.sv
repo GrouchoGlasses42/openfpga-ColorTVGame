@@ -82,11 +82,6 @@
 //
 // Units, names and rules follow racing.h / racing.cpp; comments quote the C++.
 module racing_logic (
-    // BEGIN save state ports (tools/gen_savestate.py)
-    input  logic           ss_ld,   // load the chain from ss_d this clock
-    input  logic [1029:0]  ss_d,
-    output logic [1029:0]  ss_q,
-    // END save state ports
     input  logic               clk,
     input  logic               reset,              // synchronous: idle; issue cmd_init before anything else
     input  logic               cmd_init, cmd_game_start, cmd_game_reset, cmd_game_step, cmd_demo_step,
@@ -155,13 +150,7 @@ module racing_logic (
     output logic [4:0]         wiggle_frame, wiggle_frame2,
     output logic [5:0]         game_cfg, demo_cfg, // {wall_crash, bad_road_, zigzag_, more_cars_, narrow_, two_players_}
     output logic [7:0]         high_gear_speed,    // the game's high_gear_speed_ (the preview's is always 233)
-    output logic [9:0]         mt_game, mt_game_road, mt_demo, mt_demo_road, // next mt19937 word (libstdc++ _M_p % 624)
-    // save states (savestate_ctrl.sv): direct access to the mt19937 RAM while idle
-    input  logic               ss_mem_sel,
-    input  logic [11:0]        ss_mem_addr,
-    input  logic               ss_mem_we,
-    input  logic [31:0]        ss_mem_wdata,
-    output logic [31:0]        ss_mem_q          // registered read, 1 clock
+    output logic [9:0]         mt_game, mt_game_road, mt_demo, mt_demo_road  // next mt19937 word (libstdc++ _M_p % 624)
 );
     // ---- racing.h constants
     // Road x 54..265 (racing_x(col) = 54 + 4 * col), divider racing_x(26) = 158..161.
@@ -283,13 +272,10 @@ module racing_logic (
     logic [11:0] ram_addr;
     logic        ram_we;
     logic [31:0] ram_wdata, ram_q;
-    logic [11:0] mem_addr;
-    assign mem_addr = ss_mem_sel ? ss_mem_addr : ram_addr;
     always_ff @(posedge clk) begin
-        if (ss_mem_sel ? ss_mem_we : ram_we) mt_ram[mem_addr] <= ss_mem_sel ? ss_mem_wdata : ram_wdata;
-        ram_q <= mt_ram[mem_addr];
+        if (ram_we) mt_ram[ram_addr] <= ram_wdata;
+        ram_q <= mt_ram[ram_addr];
     end
-    assign ss_mem_q = ram_q;
 
     logic [9:0]  mt_idx [0:3];
     assign mt_game = mt_idx[0]; assign mt_game_road = mt_idx[1];
@@ -1541,182 +1527,5 @@ module racing_logic (
                 default: stage <= Idle;
             endcase
         end
-        // BEGIN save state (tools/gen_savestate.py)
-        if (ss_ld) begin
-            apply_ret <= stage_t'(ss_d[5:0]);
-            bd_full <= ss_d[6:6];
-            blink_samples <= ss_d[23:7];
-            blink_samples2 <= ss_d[40:24];
-            blink_vis1 <= ss_d[41:41];
-            blink_vis2 <= ss_d[42:42];
-            bonus <= ss_d[43:43];
-            bonus_x <= ss_d[52:44];
-            car_k <= ss_d[54:53];
-            car_x[0] <= ss_d[63:55];
-            car_x[1] <= ss_d[72:64];
-            car_x[2] <= ss_d[81:73];
-            car_x[3] <= ss_d[90:82];
-            car_y[0] <= ss_d[101:91];
-            car_y[1] <= ss_d[112:102];
-            car_y[2] <= ss_d[123:113];
-            car_y[3] <= ss_d[134:124];
-            car_zero <= ss_d[138:135];
-            cmd <= cmd_t'(ss_d[141:139]);
-            collided <= ss_d[145:142];
-            collision <= ss_d[146:146];
-            collision_x <= ss_d[155:147];
-            collisions <= ss_d[163:156];
-            collisions2 <= ss_d[171:164];
-            crashed1 <= ss_d[172:172];
-            crashed2 <= ss_d[173:173];
-            d_2p <= ss_d[174:174];
-            d_bad <= ss_d[175:175];
-            d_more <= ss_d[176:176];
-            d_narrow <= ss_d[177:177];
-            d_zig <= ss_d[178:178];
-            demo_live <= ss_d[179:179];
-            digital_rem1 <= ss_d[187:180];
-            digital_rem2 <= ss_d[195:188];
-            dirt_bottom <= ss_d[196:196];
-            dirt_q <= ss_d[221:197];
-            dirt_ret <= stage_t'(ss_d[227:222]);
-            dirt_s0 <= ss_d[243:228];
-            dirt_split <= ss_d[252:244];
-            dirt_top <= ss_d[253:253];
-            distance <= ss_d[256:254];
-            draw_bank <= ss_d[258:257];
-            draw_range <= ss_d[266:259];
-            draw_raw <= ss_d[298:267];
-            draw_raw_mode <= ss_d[299:299];
-            draw_ret <= stage_t'(ss_d[305:300]);
-            draw_value <= ss_d[313:306];
-            engine_x <= ss_d[322:314];
-            events <= ss_d[327:323];
-            extra_path_direction <= ss_d[328:328];
-            extra_path_position <= ss_d[342:329];
-            finished <= ss_d[343:343];
-            frame <= ss_d[359:344];
-            frames_remaining <= ss_d[371:360];
-            g_2p <= ss_d[372:372];
-            g_bad <= ss_d[373:373];
-            g_high <= ss_d[381:374];
-            g_more <= ss_d[382:382];
-            g_narrow <= ss_d[383:383];
-            g_wall <= ss_d[384:384];
-            g_zig <= ss_d[385:385];
-            grace <= ss_d[386:386];
-            hash_index <= ss_d[418:387];
-            hash_mid <= ss_d[450:419];
-            hash_val <= ss_d[459:451];
-            in_high <= ss_d[460:460];
-            in_l0 <= ss_d[461:461];
-            in_l1 <= ss_d[462:462];
-            in_low <= ss_d[463:463];
-            in_r0 <= ss_d[464:464];
-            in_r1 <= ss_d[465:465];
-            in_recovering <= ss_d[466:466];
-            l_bad <= ss_d[467:467];
-            l_zig <= ss_d[468:468];
-            mg_centered <= ss_d[469:469];
-            mode_chg <= ss_d[470:470];
-            more_chg <= ss_d[471:471];
-            move_sum <= ss_d[484:472];
-            movement_remainder <= ss_d[494:485];
-            ms <= ss_d[498:495];
-            mt_idx[0] <= ss_d[508:499];
-            mt_idx[1] <= ss_d[518:509];
-            mt_idx[2] <= ss_d[528:519];
-            mt_idx[3] <= ss_d[538:529];
-            mt_val <= ss_d[570:539];
-            nr_full <= ss_d[571:571];
-            o_bad <= ss_d[572:572];
-            o_fp <= ss_d[573:573];
-            o_mode <= ss_d[575:574];
-            o_more <= ss_d[576:576];
-            o_new <= ss_d[577:577];
-            o_speed <= ss_d[579:578];
-            o_wall <= ss_d[580:580];
-            o_zig <= ss_d[581:581];
-            obj <= ss_d[582:582];
-            path_direction <= ss_d[583:583];
-            path_idx <= ss_d[584:584];
-            path_position <= ss_d[598:585];
-            path_ret <= stage_t'(ss_d[604:599]);
-            player2_x <= ss_d[613:605];
-            player_x <= ss_d[622:614];
-            prev_off1 <= ss_d[623:623];
-            prev_off2 <= ss_d[624:624];
-            prev_x1 <= ss_d[633:625];
-            prev_x2 <= ss_d[642:634];
-            pw_dir <= ss_d[643:643];
-            pw_pos <= ss_d[657:644];
-            pw_rem <= ss_d[665:658];
-            query_fwd <= ss_d[666:666];
-            query_s <= ss_d[682:667];
-            query_sel <= ss_d[683:683];
-            road_position <= ss_d[707:684];
-            road_scroll <= ss_d[716:708];
-            road_seed <= ss_d[748:717];
-            rs_p0 <= ss_d[756:749];
-            rs_p1 <= ss_d[764:757];
-            rs_wm <= wm_t'(ss_d[767:765]);
-            rs_x0 <= ss_d[775:768];
-            rs_x1 <= ss_d[783:776];
-            rumble0 <= ss_d[784:784];
-            rumble1 <= ss_d[785:785];
-            run_end <= ss_d[801:786];
-            run_k <= ss_d[817:802];
-            run_start <= ss_d[833:818];
-            s_demo <= ss_d[865:834];
-            s_game <= ss_d[897:866];
-            score <= ss_d[905:898];
-            score2 <= ss_d[913:906];
-            score2_ones <= ss_d[917:914];
-            score2_tens <= ss_d[921:918];
-            score_ones <= ss_d[925:922];
-            score_tens <= ss_d[929:926];
-            score_two_players <= ss_d[930:930];
-            scored1 <= ss_d[931:931];
-            scored2 <= ss_d[932:932];
-            section_collided <= ss_d[933:933];
-            section_collided2 <= ss_d[934:934];
-            section_complete <= ss_d[935:935];
-            seed_bank <= ss_d[937:936];
-            seed_i <= ss_d[947:938];
-            selected_speed <= ss_d[955:948];
-            speed <= ss_d[963:956];
-            st_finished <= ss_d[964:964];
-            st_speed <= ss_d[972:965];
-            stage <= stage_t'(ss_d[978:973]);
-            start_racing <= ss_d[979:979];
-            w0_top <= ss_d[980:980];
-            w1_low <= ss_d[1011:981];
-            wiggle_frame <= ss_d[1016:1012];
-            wiggle_frame2 <= ss_d[1021:1017];
-            wiggle_offset <= ss_d[1025:1022];
-            wiggle_offset2 <= ss_d[1029:1026];
-        end
-        // END save state
     end
-    // BEGIN save state chain (tools/gen_savestate.py)
-    assign ss_q[1029:0] = {wiggle_offset2, wiggle_offset, wiggle_frame2, wiggle_frame, w1_low, w0_top, start_racing,
-        stage, st_speed, st_finished, speed, selected_speed, seed_i, seed_bank, section_complete,
-        section_collided2, section_collided, scored2, scored1, score_two_players, score_tens,
-        score_ones, score2_tens, score2_ones, score2, score, s_game, s_demo, run_start, run_k,
-        run_end, rumble1, rumble0, rs_x1, rs_x0, rs_wm, rs_p1, rs_p0, road_seed, road_scroll,
-        road_position, query_sel, query_s, query_fwd, pw_rem, pw_pos, pw_dir, prev_x2, prev_x1,
-        prev_off2, prev_off1, player_x, player2_x, path_ret, path_position, path_idx,
-        path_direction, obj, o_zig, o_wall, o_speed, o_new, o_more, o_mode, o_fp, o_bad, nr_full,
-        mt_val, mt_idx[3], mt_idx[2], mt_idx[1], mt_idx[0], ms, movement_remainder, move_sum,
-        more_chg, mode_chg, mg_centered, l_zig, l_bad, in_recovering, in_r1, in_r0, in_low, in_l1,
-        in_l0, in_high, hash_val, hash_mid, hash_index, grace, g_zig, g_wall, g_narrow, g_more,
-        g_high, g_bad, g_2p, frames_remaining, frame, finished, extra_path_position,
-        extra_path_direction, events, engine_x, draw_value, draw_ret, draw_raw_mode, draw_raw,
-        draw_range, draw_bank, distance, dirt_top, dirt_split, dirt_s0, dirt_ret, dirt_q,
-        dirt_bottom, digital_rem2, digital_rem1, demo_live, d_zig, d_narrow, d_more, d_bad, d_2p,
-        crashed2, crashed1, collisions2, collisions, collision_x, collision, collided, cmd,
-        car_zero, car_y[3], car_y[2], car_y[1], car_y[0], car_x[3], car_x[2], car_x[1], car_x[0],
-        car_k, bonus_x, bonus, blink_vis2, blink_vis1, blink_samples2, blink_samples, bd_full,
-        apply_ret};
-    // END save state chain
 endmodule

@@ -30,11 +30,6 @@
 // calls a setter (set_options, set_rebound_mode, set_anti_stalemate,
 // set_ice_hockey via clear_ice).
 module tennis_logic (
-    // BEGIN save state ports (tools/gen_savestate.py)
-    input  logic           ss_ld,   // load the chain from ss_d this clock
-    input  logic [ 354:0]  ss_d,
-    output logic [ 354:0]  ss_q,
-    // END save state ports
     input  logic               clk,
     input  logic               reset,          // TennisB::reset(), synchronous
     input  logic               step,           // one-cycle pulse: run TennisB::step()
@@ -871,68 +866,5 @@ module tennis_logic (
                 default: stage <= Idle;
             endcase
         end
-        // BEGIN save state (tools/gen_savestate.py)
-        if (ss_ld) begin
-            ball_vx <= ss_d[7:0];
-            ball_vy <= ss_d[15:8];
-            ball_x <= ss_d[27:16];
-            ball_y <= ss_d[39:28];
-            block_bounces <= ss_d[43:40];
-            block_collision_speed <= ss_d[51:44];
-            block_hit <= ss_d[52:52];
-            block_index <= ss_d[57:53];
-            digital_rem0 <= ss_d[65:58];
-            digital_rem1 <= ss_d[73:66];
-            displacement0 <= ss_d[75:74];
-            displacement1 <= ss_d[77:76];
-            downward <= ss_d[78:78];
-            hit_face <= ss_d[90:79];
-            hit_top <= ss_d[102:91];
-            hits <= ss_d[104:103];
-            hockey_barrier_closed <= ss_d[105:105];
-            horizontal_rebounds <= ss_d[107:106];
-            ice_remainder0 <= ss_d[116:108];
-            ice_remainder1 <= ss_d[125:117];
-            ice_sum0 <= ss_d[140:126];
-            ice_sum1 <= ss_d[155:141];
-            ice_velocity0 <= ss_d[170:156];
-            ice_velocity1 <= ss_d[185:171];
-            last_block <= ss_d[190:186];
-            last_block_set <= ss_d[191:191];
-            missed0 <= ss_d[192:192];
-            missed1 <= ss_d[193:193];
-            old_x <= ss_d[205:194];
-            paddle0_y <= ss_d[217:206];
-            paddle1_y <= ss_d[229:218];
-            prev_paddle0 <= ss_d[241:230];
-            prev_paddle1 <= ss_d[253:242];
-            previous_trajectory <= ss_d[254:254];
-            push_red <= ss_d[255:255];
-            push_top <= ss_d[267:256];
-            random_state <= ss_d[299:268];
-            score0 <= ss_d[307:300];
-            score1 <= ss_d[315:308];
-            scorer <= ss_d[316:316];
-            scoring_side <= ss_d[317:317];
-            serve_vx <= ss_d[325:318];
-            serve_vy <= ss_d[333:326];
-            serve_wait <= ss_d[341:334];
-            serving_side <= ss_d[342:342];
-            sounds <= ss_d[346:343];
-            spawning <= ss_d[347:347];
-            stage <= stage_t'(ss_d[352:348]);
-            winner <= ss_d[353:353];
-            winner_set <= ss_d[354:354];
-        end
-        // END save state
     end
-    // BEGIN save state chain (tools/gen_savestate.py)
-    assign ss_q[354:0] = {winner_set, winner, stage, spawning, sounds, serving_side, serve_wait, serve_vy, serve_vx,
-        scoring_side, scorer, score1, score0, random_state, push_top, push_red,
-        previous_trajectory, prev_paddle1, prev_paddle0, paddle1_y, paddle0_y, old_x, missed1,
-        missed0, last_block_set, last_block, ice_velocity1, ice_velocity0, ice_sum1, ice_sum0,
-        ice_remainder1, ice_remainder0, horizontal_rebounds, hockey_barrier_closed, hits, hit_top,
-        hit_face, downward, displacement1, displacement0, digital_rem1, digital_rem0, block_index,
-        block_hit, block_collision_speed, block_bounces, ball_y, ball_x, ball_vy, ball_vx};
-    // END save state chain
 endmodule

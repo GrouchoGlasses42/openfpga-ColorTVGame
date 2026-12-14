@@ -74,11 +74,6 @@ module shooting_logic #(
     parameter bit DEMO = 1'b0,
     parameter bit SHARED_RNG = 1'b0   // 1: use the rng_* ports (shooting_pair) instead of an own generator
 ) (
-    // BEGIN save state ports (tools/gen_savestate.py)
-    input  logic           ss_ld,   // load the chain from ss_d this clock
-    input  logic [ 322:0]  ss_d,
-    output logic [ 322:0]  ss_q,
-    // END save state ports
     input  logic               clk,
     input  logic               seed_load,      // game: seed the generator, power-on state
     input  logic               reset,          // game: start_shooting_match()
@@ -188,13 +183,9 @@ module shooting_logic #(
         assign rng_valid = rng_valid_in;
         assign rng_value = rng_value_in;
     end else begin : own_rng
-        // Standalone use (module tests): no save-state chain here.
-        /* verilator lint_off PINMISSING */
         shooting_mt19937 rng (
             .clk, .reset(rng_seed), .seed(DEMO ? 32'd1 : seed), .next(rng_next), .bank(1'b0), .busy(rng_busy),
-            .valid(rng_valid), .value(rng_value),
-            .ss_mem_sel(1'b0), .ss_mem_addr('0), .ss_mem_we(1'b0), .ss_mem_wdata('0), .ss_mem_q());
-        /* verilator lint_on PINMISSING */
+            .valid(rng_valid), .value(rng_value));
         logic unused_rng_ports;
         assign unused_rng_ports = &{1'b0, rng_busy_in, rng_valid_in, rng_value_in};
     end
@@ -626,76 +617,7 @@ module shooting_logic #(
 
             default: stage <= Idle;
         endcase
-        // BEGIN save state (tools/gen_savestate.py)
-        if (ss_ld) begin
-            demo_dir_phase <= ss_d[6:0];
-            demo_fire_phase <= ss_d[12:7];
-            digital_rem0 <= ss_d[20:13];
-            digital_rem1 <= ss_d[28:21];
-            dir0 <= ss_d[30:29];
-            dir1 <= ss_d[32:31];
-            events <= ss_d[37:33];
-            finished <= ss_d[38:38];
-            fire <= ss_d[39:39];
-            flying <= ss_d[40:40];
-            frame <= ss_d[72:41];
-            high_speed <= ss_d[73:73];
-            hit <= ss_d[74:74];
-            hits <= ss_d[106:75];
-            hits_ge10 <= ss_d[107:107];
-            hits_ge20 <= ss_d[108:108];
-            hits_ones <= ss_d[112:109];
-            hits_tens <= ss_d[116:113];
-            old_dir <= ss_d[118:117];
-            old_original <= ss_d[119:119];
-            old_size <= ss_d[121:120];
-            old_speed <= ss_d[123:122];
-            old_target <= ss_d[126:124];
-            player1_shot <= ss_d[127:127];
-            r_dir <= ss_d[129:128];
-            r_high <= ss_d[130:130];
-            r_small <= ss_d[131:131];
-            r_target <= ss_d[133:132];
-            rng_draws <= ss_d[149:134];
-            rng_next <= ss_d[150:150];
-            shooter_y <= ss_d[162:151];
-            shot_blink_phase <= ss_d[168:163];
-            shot_position <= ss_d[180:169];
-            shot_x <= ss_d[192:181];
-            shot_y <= ss_d[204:193];
-            shots <= ss_d[236:205];
-            shots_ge10 <= ss_d[237:237];
-            shots_ge20 <= ss_d[238:238];
-            shots_ones <= ss_d[242:239];
-            shots_tens <= ss_d[246:243];
-            slot <= ss_d[248:247];
-            small_shooter <= ss_d[249:249];
-            small_target <= ss_d[250:250];
-            stage <= stage_t'(ss_d[254:251]);
-            start_up <= ss_d[255:255];
-            step_done <= ss_d[256:256];
-            sweep_k <= ss_d[264:257];
-            sweep_move <= ss_d[272:265];
-            sweep_offset <= ss_d[284:273];
-            swept <= ss_d[285:285];
-            target_blink_phase <= ss_d[291:286];
-            target_bounce <= ss_d[292:292];
-            target_position <= ss_d[304:293];
-            target_speed <= ss_d[309:305];
-            target_up <= ss_d[310:310];
-            target_y <= ss_d[322:311];
-        end
-        // END save state
     end
-    // BEGIN save state chain (tools/gen_savestate.py)
-    assign ss_q[322:0] = {target_y, target_up, target_speed, target_position, target_bounce, target_blink_phase,
-        swept, sweep_offset, sweep_move, sweep_k, step_done, start_up, stage, small_target,
-        small_shooter, slot, shots_tens, shots_ones, shots_ge20, shots_ge10, shots, shot_y, shot_x,
-        shot_position, shot_blink_phase, shooter_y, rng_next, rng_draws, r_target, r_small, r_high,
-        r_dir, player1_shot, old_target, old_speed, old_size, old_original, old_dir, hits_tens,
-        hits_ones, hits_ge20, hits_ge10, hits, hit, high_speed, frame, flying, fire, finished,
-        events, dir1, dir0, digital_rem1, digital_rem0, demo_fire_phase, demo_dir_phase};
-    // END save state chain
 endmodule
 
 // The core's two Shooting Game instances with one shared generator RAM and
@@ -709,11 +631,6 @@ endmodule
 // The scene outputs (for shooting_render) show the instance selected by
 // view_demo (render_shooting(preview ? demo.shooting : shooting)).
 module shooting_pair (
-    // BEGIN save state ports (tools/gen_savestate.py)
-    input  logic           ss_ld,   // load the chain from ss_d this clock
-    input  logic [ 806:0]  ss_d,
-    output logic [ 806:0]  ss_q,
-    // END save state ports
     input  logic               clk,
     // Real match commands (shooting_logic DEMO = 0)
     input  logic               seed_load,      // seed shooting_random from `seed` (once per session)
@@ -754,21 +671,13 @@ module shooting_pair (
     // Preview results
     output logic [4:0]         demo_events,    // Demo::step's return value
     output logic [4:0]         demo_audio_events, // ... shot masked when !fire_sound
-    output logic [11:0]        demo_shot_x,    // demo.shooting.state().shot_x (trigger_demo x)
-    // save states (savestate_ctrl.sv): the generator's state RAM
-    input  logic               ss_mem_sel,
-    input  logic [10:0]        ss_mem_addr,
-    input  logic               ss_mem_we,
-    input  logic [31:0]        ss_mem_wdata,
-    output logic [31:0]        ss_mem_q
+    output logic [11:0]        demo_shot_x     // demo.shooting.state().shot_x (trigger_demo x)
 );
     logic        g_seed, g_next, d_seed, d_next, rng_busy, rng_valid;
     logic [31:0] rng_value;
     shooting_mt19937 #(.BANKS(2)) rng (
-        .ss_ld, .ss_d(ss_d[160:0]), .ss_q(ss_q[160:0]), // save state (tools/gen_savestate.py)
         .clk, .reset(g_seed | d_seed), .seed(d_seed ? 32'd1 : seed), .next(g_next | d_next),
-        .bank(d_seed | d_next), .busy(rng_busy), .valid(rng_valid), .value(rng_value),
-        .ss_mem_sel, .ss_mem_addr, .ss_mem_we, .ss_mem_wdata, .ss_mem_q);
+        .bank(d_seed | d_next), .busy(rng_busy), .valid(rng_valid), .value(rng_value));
 
     logic               g_busy, d_busy;
     logic               g_hit, g_small_shooter, g_small_target, g_target_visible, g_shot_visible;
@@ -781,7 +690,6 @@ module shooting_pair (
     logic               d_shots_ge10, d_shots_ge20, d_hits_ge10, d_hits_ge20, d_player1_shot;
 
     shooting_logic #(.DEMO(1'b0), .SHARED_RNG(1'b1)) game (
-        .ss_ld, .ss_d(ss_d[483:161]), .ss_q(ss_q[483:161]), // save state (tools/gen_savestate.py)
         .clk, .seed_load, .reset, .resolve, .restart, .step, .demo_new(1'b0),
         .busy(g_busy), .step_done,
         .buttons0, .buttons1, .pressed0, .sensitivity, .seed, .original, .target_mode, .target_dir_mode, .target_size,
@@ -799,7 +707,6 @@ module shooting_pair (
         .rng_value_in(rng_value));
 
     shooting_logic #(.DEMO(1'b1), .SHARED_RNG(1'b1)) preview (
-        .ss_ld, .ss_d(ss_d[806:484]), .ss_q(ss_q[806:484]), // save state (tools/gen_savestate.py)
         .clk, .seed_load(1'b0), .reset(1'b0), .resolve(1'b0), .restart(1'b0), .step(demo_step), .demo_new,
         .busy(d_busy), .step_done(demo_step_done),
         .buttons0, .buttons1, .pressed0, .sensitivity, .seed, .original, .target_mode, .target_dir_mode, .target_size,
@@ -835,6 +742,4 @@ module shooting_pair (
             {shots_ge10, shots_ge20, hits_ge10, hits_ge20} = {g_shots_ge10, g_shots_ge20, g_hits_ge10, g_hits_ge20};
         end
     end
-    // BEGIN save state chain (tools/gen_savestate.py)
-    // END save state chain
 endmodule

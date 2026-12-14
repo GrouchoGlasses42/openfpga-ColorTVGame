@@ -19,15 +19,9 @@
 // state is fresh for every session, as on the Pocket where loading a file
 // reloads the core.
 //
-// Save states: twice per session the hardware saves its state (Pocket Memory)
-// while the comparison goes on, which shows that saving changes nothing. The
-// next SaveWindow frames' pictures and sound (hashed) and the inputs are
-// recorded, then second hardware instances must reproduce them from the save:
-//   A  a freshly booted core loads it at once (wake from sleep);
-//   B  a core that first ran a few hundred frames of random input loads it
-//      while paused (Pocket menu open), resumes later, then saves again while
-//      paused, plays on, and loads that save back (rewind): the replay must
-//      repeat what it did.
+// Pause (Pocket menu open): once per session two more hardware instances get
+// the same random input, one of them paused for a few frames in between; after
+// the pause both must produce the same pictures and sound, frame for frame.
 #define CORE_VERSION "pocket-test"
 #include "core.cpp"
 #include "Vctvg_core.h"
@@ -41,8 +35,7 @@
 #include <vector>
 
 namespace test {
-bool no_saves = false;   // third argument "nosave": skip the save events (debugging aid)
-unsigned save_count = 2; // save events per session: 2 at full length, 1 when shortened
+bool pause_check_off = false;   // third argument "nopause": skip the pause check (debugging aid)
 // APF controller keys
 constexpr unsigned k_up = 1u << 0, k_down = 1u << 1, k_left = 1u << 2, k_right = 1u << 3, k_a = 1u << 4,
                    k_b = 1u << 5, k_x = 1u << 6, k_y = 1u << 7, k_l1 = 1u << 8, k_r1 = 1u << 9, k_l2 = 1u << 10,
@@ -289,20 +282,11 @@ struct Driver {
     }
 };
 
-// The blob buffer of savestate_apf.sv as the core sees it: registered read.
-struct Blob {
-    std::vector<std::uint32_t> mem = std::vector<std::uint32_t>(4096, 0);
-};
-void tick(Vctvg_core& hw, Blob& blob) {
+void tick(Vctvg_core& hw) {
     hw.clk = 0;
     hw.eval();
-    const unsigned addr = hw.ss_buf_addr & 4095;
-    const bool we = hw.ss_buf_we;
-    const std::uint32_t wdata = hw.ss_buf_wdata;
     hw.clk = 1;
     hw.eval();
-    if (we) blob.mem[addr] = wdata;
-    hw.ss_buf_rdata = blob.mem[addr];
 }
 
 std::uint64_t fnv(std::uint64_t h, std::uint32_t v) {
@@ -311,37 +295,19 @@ std::uint64_t fnv(std::uint64_t h, std::uint32_t v) {
 }
 constexpr std::uint64_t fnv_basis = 0xcbf29ce484222325ull;
 
-// ---------------------------------------------------------------- save states
-constexpr unsigned SaveWindow = 120;              // frames replayed after a load
-constexpr unsigned request_clock = 280 * 400;     // save / load requests at line 280
-
+// ---------------------------------------------------------------- pause
 struct FrameInput { unsigned k1 = 0, k2 = 0; Settings settings; };
-
-// What the main hardware did after saving the state after step `frame`:
-// [i] (1..SaveWindow) = frame frame + i (picture, sound) and the inputs of its step.
-struct Recording {
-    unsigned frame = 0;
-    Blob blob;
-    std::vector<FrameInput> input = std::vector<FrameInput>(SaveWindow + 1);
-    std::vector<std::uint64_t> video = std::vector<std::uint64_t>(SaveWindow + 1, 0);
-    std::vector<std::uint64_t> audio = std::vector<std::uint64_t>(SaveWindow + 1, 0);
-    unsigned videos = 0, audios = 0;
-    bool saved = false;
-};
 
 void apply_settings(Vctvg_core& hw, const Settings& s);
 
-// A second hardware instance, run frame by frame.
+// A further hardware instance, run frame by frame, with hashed pictures and sound.
 struct Second {
     Vctvg_core hw;
-    Blob blob;
     unsigned long long cycle = 0;
     std::map<unsigned, std::uint64_t> video, audio;   // frame -> hash
     unsigned pixels = 0, audio_index = 0;
     std::uint64_t video_hash = fnv_basis;
     std::vector<std::int16_t> samples;
-    int done_frame = -1;
-    bool failed_request = false;
 
     void boot(unsigned id, const Settings& s) {
         hw.game_id = id;
@@ -349,23 +315,18 @@ struct Second {
         apply_settings(hw, s);
         hw.buttons1 = hw.buttons2 = 0;
         hw.pause = 0;
-        hw.ss_save = hw.ss_load = 0;
         hw.reset_n = 0;
-        for (unsigned i = 0; i < reset_clocks; ++i) tick(hw, blob);
+        for (unsigned i = 0; i < reset_clocks; ++i) tick(hw);
         hw.reset_n = 1;
     }
-    // Frame m: pause for this frame, keys / settings for its step, and an
-    // optional save or load request at line 280.
-    void frame(unsigned m, bool pause, const FrameInput& in, bool save = false, bool load = false) {
+    // Frame m: pause for this frame, keys / settings for its step.
+    void frame(unsigned m, bool pause, const FrameInput& in) {
         hw.pause = pause;
         const unsigned long long start = static_cast<unsigned long long>(m) * frame_clocks;
         while (cycle < start + frame_clocks) {
             const unsigned long long t = cycle - start;
             if (t == 240 * 400) { hw.buttons1 = in.k1; hw.buttons2 = in.k2; apply_settings(hw, in.settings); }
-            hw.ss_save = save && t == request_clock;
-            hw.ss_load = load && t == request_clock;
-            tick(hw, blob);
-            if (hw.ss_done) { done_frame = static_cast<int>(m); failed_request = hw.ss_fail; }
+            tick(hw);
             if (hw.video_de) {
                 video_hash = fnv(video_hash, hw.video_rgb & 0xffffff);
                 if (++pixels == 320 * 240) { video[m] = video_hash; video_hash = fnv_basis; pixels = 0; }
@@ -385,91 +346,38 @@ struct Second {
     }
 };
 
-// Frames first .. first + SaveWindow - 1 of `second` must repeat frames 1.. of `rec`.
-unsigned compare_replay(const char* name, const char* what, Second& second, unsigned first, const Recording& rec) {
+// Instance a plays d + Window frames of random input; instance b gets the same
+// input but is paused for p frames after frame d. From then on b must repeat a
+// with a delay of p frames (pictures from frame d, sound from frame d + 2).
+unsigned check_pause(const Session& session, std::mt19937& rng) {
+    constexpr unsigned Window = 60;
+    const unsigned d = 30 + rng() % 150, p = 1 + rng() % 5;
+    std::vector<FrameInput> input(d + Window);
+    FrameInput in;
+    in.settings = session.initial;
+    for (auto& x : input) {
+        in.k1 = rng() % 4 == 0 ? (1u << (rng() % 16)) : 0;
+        in.k2 = rng() % 8 == 0 ? (1u << (rng() % 16)) : 0;
+        if (rng() % 200 == 0) in.settings.original ^= 1;
+        x = in;
+    }
+    Second a, b;
+    a.boot(session.id, session.initial);
+    b.boot(session.id, session.initial);
+    for (unsigned m = 0; m < d + Window; ++m) a.frame(m, false, input[m]);
+    unsigned mb = 0;
+    for (unsigned m = 0; m < d; ++m) b.frame(mb++, false, input[m]);
+    for (unsigned i = 0; i < p; ++i) b.frame(mb++, true, input[d]);
+    for (unsigned m = d; m < d + Window; ++m) b.frame(mb++, false, input[m]);
     unsigned bad = 0;
-    for (unsigned i = 1; i <= SaveWindow; ++i) {
-        const unsigned m = first + i - 1;
-        const bool v = second.video.count(m) && second.video[m] == rec.video[i];
-        const bool a = second.audio.count(m) && second.audio[m] == rec.audio[i];
-        if ((!v || !a) && bad++ < 3)
-            std::printf("%s save at %u, %s: frame %u after the load differs (%s%s)\n", name, rec.frame, what, i,
-                        v ? "" : "picture ", a ? "" : "sound");
+    for (unsigned m = d; m + 1 < d + Window; ++m) {
+        const bool v = a.video.count(m) && b.video.count(m + p) && a.video[m] == b.video[m + p];
+        const bool s = m < d + 2 || (a.audio.count(m) && b.audio.count(m + p) && a.audio[m] == b.audio[m + p]);
+        if ((!v || !s) && bad++ < 3)
+            std::printf("%s pause of %u frames after frame %u: frame %u differs (%s%s)\n", session.name, p, d, m,
+                        v ? "" : "picture ", s ? "" : "sound");
     }
     return bad ? 1 : 0;
-}
-
-// Variant A and B for one recording; returns the number of failed checks.
-unsigned check_loads(const Session& session, const Recording& rec, std::mt19937& rng) {
-    unsigned failures = 0;
-    {   // A: boot, load in frame 0 (completes in frame 1), replay from frame 1
-        Second a;
-        a.boot(session.id, session.initial);
-        a.blob = rec.blob;   // the Pocket writes the blob, then asks for the load
-        a.frame(0, false, rec.input[1], false, true);
-        for (unsigned i = 1; i <= SaveWindow + 1; ++i) a.frame(i, false, i <= SaveWindow ? rec.input[i] : rec.input[SaveWindow]);
-        if (a.done_frame != 1 || a.failed_request) {
-            std::printf("%s save at %u, A: load done in frame %d, fail %d\n", session.name, rec.frame, a.done_frame, a.failed_request);
-            ++failures;
-        } else failures += compare_replay(session.name, "A (fresh core)", a, 1, rec);
-    }
-    {   // B: random play, paused load, resume, then save paused / play / load back
-        Second b;
-        b.boot(session.id, session.initial);
-        const unsigned d = 30 + rng() % 300, p = rng() % 5;
-        FrameInput in;
-        in.settings = session.initial;
-        unsigned m = 0;
-        for (; m < d; ++m) {
-            in.k1 = rng() % 4 == 0 ? (1u << (rng() % 16)) : 0;
-            in.k2 = rng() % 8 == 0 ? (1u << (rng() % 16)) : 0;
-            if (rng() % 200 == 0) in.settings.original ^= 1;
-            b.frame(m, m + 1 >= d, in);
-        }
-        b.blob = rec.blob;
-        b.frame(m++, true, in, false, true);          // load requested in a paused frame
-        for (unsigned i = 0; i <= p; ++i) b.frame(m++, true, in);
-        const unsigned first = m;                     // first frame that runs again
-        for (unsigned i = 1; i <= SaveWindow; ++i) b.frame(m++, false, rec.input[i]);
-        b.frame(m++, false, rec.input[SaveWindow]);
-        if (b.done_frame != static_cast<int>(d + 1) || b.failed_request) {
-            std::printf("%s save at %u, B: load done in frame %d (expected %u), fail %d\n", session.name, rec.frame,
-                        b.done_frame, d + 1, b.failed_request);
-            return failures + 1;
-        }
-        failures += compare_replay(session.name, "B (paused load)", b, first, rec);
-
-        // save while paused, play SaveWindow frames, load it back and replay
-        Recording r2;
-        b.frame(m++, true, rec.input[SaveWindow]);
-        b.frame(m++, true, rec.input[SaveWindow], true);
-        b.frame(m++, true, rec.input[SaveWindow]);
-        if (b.done_frame != static_cast<int>(m - 1) || b.failed_request) {
-            std::printf("%s B: paused save done in frame %d, fail %d\n", session.name, b.done_frame, b.failed_request);
-            return failures + 1;
-        }
-        r2.frame = m;
-        r2.blob = b.blob;
-        const unsigned first2 = m;
-        for (unsigned i = 1; i <= SaveWindow; ++i) {
-            FrameInput x = rec.input[i];
-            x.k1 = rng() % 3 == 0 ? (1u << (rng() % 16)) : x.k1;
-            r2.input[i] = x;
-            b.frame(m++, false, x);
-        }
-        b.frame(m++, false, r2.input[SaveWindow]);
-        for (unsigned i = 1; i <= SaveWindow; ++i) { r2.video[i] = b.video[first2 + i - 1]; r2.audio[i] = b.audio[first2 + i - 1]; }
-        b.frame(m++, false, r2.input[1], false, true);   // load (rewind) while running
-        const unsigned first3 = m;
-        for (unsigned i = 1; i <= SaveWindow; ++i) b.frame(m++, false, r2.input[i]);
-        b.frame(m++, false, r2.input[SaveWindow]);
-        if (b.done_frame != static_cast<int>(first3) || b.failed_request) {
-            std::printf("%s B: rewind load done in frame %d, fail %d\n", session.name, b.done_frame, b.failed_request);
-            return failures + 1;
-        }
-        failures += compare_replay(session.name, "B (rewind)", b, first3, r2);
-    }
-    return failures;
 }
 
 void apply_settings(Vctvg_core& hw, const Settings& s) {
@@ -488,9 +396,7 @@ std::string state_name() {
 
 int run(const Session& session) {
     Vctvg_core hw;
-    Blob blob;
     hw.pause = 0;
-    hw.ss_save = hw.ss_load = 0;
     content = session.id;
     settings = session.initial;
     // the D-pad sensitivity: 100 in a third of the sessions, else from the session seed
@@ -503,7 +409,7 @@ int run(const Session& session) {
     apply_settings(hw);
     hw.buttons1 = hw.buttons2 = 0;
     hw.reset_n = 0;
-    for (unsigned i = 0; i < reset_clocks; ++i) tick(hw, blob);
+    for (unsigned i = 0; i < reset_clocks; ++i) tick(hw);
     hw.reset_n = 1;
 
     Driver driver{std::mt19937(session.seed), session.quiet};
@@ -512,7 +418,7 @@ int run(const Session& session) {
     // Run up to the first frame_end + its load: the session seed is latched.
     unsigned frame0_pixels = 0;   // frame 0 (before the session starts) is counted, not compared
     const auto run_clocks = [&](unsigned long long n) {
-        for (unsigned long long i = 0; i < n; ++i) { tick(hw, blob); ++cycle; frame0_pixels += hw.video_de; }
+        for (unsigned long long i = 0; i < n; ++i) { tick(hw); ++cycle; frame0_pixels += hw.video_de; }
     };
 
     // Keys for retro_run #1 are latched at frame 0's frame_end.
@@ -556,17 +462,6 @@ int run(const Session& session) {
     unsigned run_count = 1;
     bool next_set = false;
 
-    // Save events: the state after step save_frames[j] is saved and checked.
-    std::mt19937 ss_rng(session.seed * 7919u + 17u);
-    std::vector<unsigned> save_frames;
-    for (unsigned j = 1; j <= test::save_count; ++j) {
-        // one save: at 35% (+ up to 199 frames); two: also at 75%
-        const unsigned f = session.frames * (j == 1 ? 35 : 75) / 100 + ss_rng() % 200;
-        if (f + SaveWindow + 4 < session.frames && !no_saves) save_frames.push_back(f);
-    }
-    std::vector<Recording> recordings;   // one in progress at a time
-    unsigned save_checks = 0;
-
     while (frames_seen <= session.frames && failures < 3) {
         // Before frame `run_count`'s frame_end, set the keys and settings for the next retro_run.
         const unsigned long long frame_end_cycle = static_cast<unsigned long long>(run_count) * frame_clocks + 250 * 400;
@@ -594,10 +489,6 @@ int run(const Session& session) {
             hw.buttons1 = k1; hw.buttons2 = k2;
             apply_settings(hw);
             keys[0] = k1; keys[1] = k2;
-            // these keys are for the step at frame run_count's frame_end
-            for (auto& r : recordings)
-                if (run_count > r.frame && run_count <= r.frame + SaveWindow)
-                    r.input[run_count - r.frame] = FrameInput{k1, k2, settings};
             const unsigned old_content = content_id;
             const bool was_detail = detail, was_paused = paused, was_result = result(), was_hidden = menu_hidden;
             const unsigned old_choice = menu_choice;
@@ -650,24 +541,7 @@ int run(const Session& session) {
             }
         }
 
-        hw.ss_save = 0;
-        for (unsigned f : save_frames)
-            if (cycle == static_cast<unsigned long long>(f) * frame_clocks + request_clock) {
-                hw.ss_save = 1;
-                recordings.emplace_back();
-                recordings.back().frame = f;
-            }
-        tick(hw, blob);
-        if (hw.ss_done && !recordings.empty() && !recordings.back().saved) {
-            Recording& r = recordings.back();
-            const unsigned f = static_cast<unsigned>(cycle / frame_clocks);
-            if (hw.ss_fail || f != r.frame + 1) {
-                std::printf("%s: save after step %u done in frame %u, fail %d\n", session.name, r.frame, f, hw.ss_fail);
-                ++failures;
-            }
-            r.blob = blob;
-            r.saved = true;
-        }
+        tick(hw);
         // APF sync rules
         if (hw.video_vs && previous_vs) ++sync_errors;
         if (hw.video_vs) since_vs = 0; else ++since_vs;
@@ -696,24 +570,10 @@ int run(const Session& session) {
                 for (auto v : want) if (v) { ++sound_frames; break; }
                 if (bad) ++failures;
                 ++audio_frames;
-                for (auto& r : recordings)
-                    if (n > r.frame && n <= r.frame + SaveWindow) {
-                        std::uint64_t h = fnv_basis;
-                        for (auto v : samples) h = fnv(h, static_cast<std::uint16_t>(v));
-                        r.audio[n - r.frame] = h;
-                        ++r.audios;
-                    }
             }
         }
         ++cycle;
         if (cycle % frame_clocks == 0) next_set = false;
-        // a finished recording: check the loads (the main run waits meanwhile)
-        if (!recordings.empty() && recordings.front().saved && recordings.front().videos == SaveWindow &&
-            recordings.front().audios == SaveWindow) {
-            failures += check_loads(session, recordings.front(), ss_rng);
-            ++save_checks;
-            recordings.erase(recordings.begin());
-        }
 
         if (!hw.video_de) continue;
         frame[pixels++] = hw.video_rgb;
@@ -721,13 +581,6 @@ int run(const Session& session) {
         pixels = 0;
         const unsigned n = frames_seen++;
         if (n == 0) continue;   // before the session started
-        for (auto& r : recordings)
-            if (n > r.frame && n <= r.frame + SaveWindow) {
-                std::uint64_t h = fnv_basis;
-                for (auto v : frame) h = fnv(h, v & 0xffffff);
-                r.video[n - r.frame] = h;
-                ++r.videos;
-            }
         const auto& want = expected_video.at(n);
         unsigned bad = 0;
         for (unsigned i = 0; i < frame.size(); ++i)
@@ -756,8 +609,11 @@ int run(const Session& session) {
     }
     retro_unload_game();
     retro_deinit();
-    std::printf("%-34s %6u frames, %6u audio frames (%u with sound), %u sync errors, %u save states, %s\n", session.name,
-                frames_seen - 1, audio_frames, sound_frames, sync_errors, save_checks, failures ? "FAILED" : "ok");
+    std::mt19937 pause_rng(session.seed * 7919u + 17u);
+    if (!pause_check_off) failures += check_pause(session, pause_rng);
+    std::printf("%-34s %6u frames, %6u audio frames (%u with sound), %u sync errors, pause %s, %s\n", session.name,
+                frames_seen - 1, audio_frames, sound_frames, sync_errors, pause_check_off ? "not checked" : "checked",
+                failures ? "FAILED" : "ok");
     std::printf("  states:");
     for (const auto& [k, v] : states) std::printf(" %s %u;", k.c_str(), v);
     std::printf("\n  coverage:");
@@ -769,11 +625,10 @@ int run(const Session& session) {
 
 int main(int argc, char** argv) {
     Verilated::commandArgs(argc, argv);
-    test::no_saves = argc > 3 && std::strcmp(argv[3], "nosave") == 0;   // debugging aid
+    test::pause_check_off = argc > 3 && std::strcmp(argv[3], "nopause") == 0;   // debugging aid
     using test::Session;
     using test::Settings;
     const unsigned percent = argc > 2 ? static_cast<unsigned>(std::atoi(argv[2])) : 100;
-    test::save_count = percent >= 100 ? 2 : 1;
     std::vector<Session> sessions = {
         {"Tennis (2)", 2, 9000, 1, {}},
         {"Tennis (2) original, mono", 2, 6000, 2, {1, 0, 0, 0, 1, 0, 0}},

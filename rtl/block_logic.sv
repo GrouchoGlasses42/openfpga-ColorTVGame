@@ -29,11 +29,6 @@
 // the translation is not obvious. Verified frame by frame against
 // BlockKuzushi::step and Renderer::render_block in sim/block_test.cpp.
 module block_logic (
-    // BEGIN save state ports (tools/gen_savestate.py)
-    input  logic           ss_ld,   // load the chain from ss_d this clock
-    input  logic [ 256:0]  ss_d,
-    output logic [ 256:0]  ss_q,
-    // END save state ports
     input  logic               clk,
     input  logic               reset,          // start a match (see previous_mode), synchronous
     input  logic               step,           // one-cycle pulse: run BlockKuzushi::step()
@@ -550,56 +545,5 @@ module block_logic (
                 default: stage <= Idle;
             endcase
         end
-        // BEGIN save state (tools/gen_savestate.py)
-        if (ss_ld) begin
-            ball_vx <= ss_d[3:0];
-            ball_vy <= ss_d[7:4];
-            ball_x <= ss_d[18:8];
-            ball_y <= ss_d[29:19];
-            balls_remaining <= ss_d[32:30];
-            banks_cleared <= ss_d[34:33];
-            bricks <= ss_d[118:35];
-            cleared <= ss_d[119:119];
-            digital_rem <= ss_d[127:120];
-            events <= ss_d[131:128];
-            feint_active <= ss_d[132:132];
-            feint_eligible <= ss_d[133:133];
-            feint_x_fraction <= ss_d[135:134];
-            feint_y_fraction <= ss_d[136:136];
-            finished <= ss_d[137:137];
-            first_flight <= ss_d[138:138];
-            first_flight_fraction <= ss_d[140:139];
-            first_serve_pending <= ss_d[141:141];
-            horizontal <= ss_d[144:142];
-            iteration <= ss_d[147:145];
-            paddle_hit <= ss_d[148:148];
-            paddle_width <= ss_d[153:149];
-            paddle_x <= ss_d[164:154];
-            passing_bank <= ss_d[165:165];
-            prev_x <= ss_d[176:166];
-            previous_bcd <= ss_d[188:177];
-            previous_score <= ss_d[204:189];
-            rebuild_pending <= ss_d[205:205];
-            score <= ss_d[221:206];
-            score_bcd <= ss_d[233:222];
-            serving <= ss_d[234:234];
-            speed_level <= ss_d[236:235];
-            speed_x_fraction <= ss_d[237:237];
-            speed_y_fraction <= ss_d[238:238];
-            stage <= stage_t'(ss_d[242:239]);
-            steps <= ss_d[245:243];
-            vertical <= ss_d[248:246];
-            x_progress <= ss_d[252:249];
-            y_progress <= ss_d[256:253];
-        end
-        // END save state
     end
-    // BEGIN save state chain (tools/gen_savestate.py)
-    assign ss_q[256:0] = {y_progress, x_progress, vertical, steps, stage, speed_y_fraction, speed_x_fraction,
-        speed_level, serving, score_bcd, score, rebuild_pending, previous_score, previous_bcd,
-        prev_x, passing_bank, paddle_x, paddle_width, paddle_hit, iteration, horizontal,
-        first_serve_pending, first_flight_fraction, first_flight, finished, feint_y_fraction,
-        feint_x_fraction, feint_eligible, feint_active, events, digital_rem, cleared, bricks,
-        banks_cleared, balls_remaining, ball_y, ball_x, ball_vy, ball_vx};
-    // END save state chain
 endmodule

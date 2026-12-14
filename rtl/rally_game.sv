@@ -40,11 +40,6 @@
 // per match step, 164 per preview step (two opponent steps, smoothing,
 // TennisB::step, reset after a point).
 module rally_game (
-    // BEGIN save state ports (tools/gen_savestate.py)
-    input  logic           ss_ld,   // load the chain from ss_d this clock
-    input  logic [ 653:0]  ss_d,
-    output logic [ 653:0]  ss_q,
-    // END save state ports
     input  logic               clk,
     input  logic               reset,            // match start
     input  logic               step,             // one gameplay frame
@@ -286,31 +281,6 @@ module rally_game (
                 default: phase <= Idle;
             endcase
         end
-        // BEGIN save state (tools/gen_savestate.py)
-        if (ss_ld) begin
-            active_frames <= ss_d[9:0];
-            demo_events <= ss_d[14:10];
-            demo_frame <= ss_d[23:15];
-            demo_x <= ss_d[35:24];
-            fresh <= ss_d[36:36];
-            hard_cycle_frames <= ss_d[48:37];
-            left_down <= ss_d[49:49];
-            left_up <= ss_d[50:50];
-            move_down0 <= ss_d[51:51];
-            move_down1 <= ss_d[52:52];
-            move_up0 <= ss_d[53:53];
-            move_up1 <= ss_d[54:54];
-            phase <= phase_t'(ss_d[58:55]);
-            prev_high_speed <= ss_d[59:59];
-            prev_ice_hockey <= ss_d[60:60];
-            previous_ball_x <= ss_d[72:61];
-            quiet <= ss_d[73:73];
-            smooth_direction0 <= ss_d[75:74];
-            smooth_direction1 <= ss_d[77:76];
-            smooth_reversals0 <= ss_d[79:78];
-            smooth_reversals1 <= ss_d[81:80];
-        end
-        // END save state
     end
 
     // ---- the opponent: the mirrored state for opponents_[0]
@@ -331,7 +301,6 @@ module rally_game (
     assign opponent_easy  = in_demo ? 1'b0 : effective == 2'd1;
 
     rally_opponent opponent (
-        .ss_ld, .ss_d(ss_d[298:82]), .ss_q(ss_q[298:82]), // save state (tools/gen_savestate.py)
         .clk, .reset(opponent_reset), .step(opponent_step), .swap(opponent_swap), .busy(opponent_busy),
         .difficulty_in(opponent_level), .easy_select(opponent_easy), .game_id,
         .ball_x(seen_ball_x), .ball_y, .ball_vx(seen_ball_vx), .ball_vy, .paddle1_y(seen_paddle),
@@ -361,7 +330,6 @@ module rally_game (
     end
 
     tennis_logic tennis (
-        .ss_ld, .ss_d(ss_d[653:299]), .ss_q(ss_q[653:299]), // save state (tools/gen_savestate.py)
         .clk, .reset(tennis_reset), .step(tennis_step), .busy(tennis_busy), .game_id,
         .up0, .down0, .up1, .down1, .human0, .human1, .sensitivity(in_demo ? 9'd100 : sensitivity),
         .high_speed, .small_paddle0, .small_paddle1, .anti_stalemate, .movement_rebound,
@@ -373,10 +341,4 @@ module rally_game (
         .serve_vx, .serve_vy, .previous_trajectory, .displacement0, .displacement1,
         .ice_velocity0, .ice_velocity1, .ice_remainder0, .ice_remainder1, .scoring_side,
         .last_block_set, .last_block, .block_collision_speed, .block_bounces);
-    // BEGIN save state chain (tools/gen_savestate.py)
-    assign ss_q[81:0] = {smooth_reversals1, smooth_reversals0, smooth_direction1, smooth_direction0, quiet,
-        previous_ball_x, prev_ice_hockey, prev_high_speed, phase, move_up1, move_up0, move_down1,
-        move_down0, left_up, left_down, hard_cycle_frames, fresh, demo_x, demo_frame, demo_events,
-        active_frames};
-    // END save state chain
 endmodule

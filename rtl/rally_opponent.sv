@@ -21,11 +21,6 @@
 // hockey_x / hockey_y comparisons with constants are comparisons with generated
 // thresholds (both maps are monotonic); there is no division circuit.
 module rally_opponent (
-    // BEGIN save state ports (tools/gen_savestate.py)
-    input  logic           ss_ld,   // load the chain from ss_d this clock
-    input  logic [ 216:0]  ss_d,
-    output logic [ 216:0]  ss_q,
-    // END save state ports
     input  logic               clk,
     input  logic               reset,         // Opponent::reset() on both banks
     input  logic               step,          // one-cycle pulse: Opponent::step on the active bank
@@ -295,38 +290,5 @@ module rally_opponent (
                 default: stage <= Idle;
             endcase
         end
-        // BEGIN save state (tools/gen_savestate.py)
-        if (ss_ld) begin
-            after_divide <= stage_t'(ss_d[3:0]);
-            countdown <= ss_d[7:4];
-            difficulty <= ss_d[9:8];
-            div_count <= ss_d[14:10];
-            div_rem <= ss_d[23:15];
-            div_shift <= ss_d[47:24];
-            divisor <= ss_d[56:48];
-            down <= ss_d[57:57];
-            frames <= ss_d[70:58];
-            hockey_easy <= ss_d[71:71];
-            negative <= ss_d[72:72];
-            offset <= ss_d[84:73];
-            random <= ss_d[116:85];
-            shadow_countdown <= ss_d[120:117];
-            shadow_difficulty <= ss_d[122:121];
-            shadow_hockey_easy <= ss_d[123:123];
-            shadow_random <= ss_d[155:124];
-            shadow_target <= ss_d[167:156];
-            sim_vy <= ss_d[175:168];
-            sim_x <= ss_d[187:176];
-            sim_y <= ss_d[199:188];
-            stage <= stage_t'(ss_d[203:200]);
-            target <= ss_d[215:204];
-            up <= ss_d[216:216];
-        end
-        // END save state
     end
-    // BEGIN save state chain (tools/gen_savestate.py)
-    assign ss_q[216:0] = {up, target, stage, sim_y, sim_x, sim_vy, shadow_target, shadow_random, shadow_hockey_easy,
-        shadow_difficulty, shadow_countdown, random, offset, negative, hockey_easy, frames, down,
-        divisor, div_shift, div_rem, div_count, difficulty, countdown, after_divide};
-    // END save state chain
 endmodule
