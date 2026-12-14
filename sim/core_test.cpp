@@ -111,7 +111,7 @@ std::size_t audio_batch_cb(const std::int16_t* data, std::size_t frames) {
 }
 void audio_sample_cb(std::int16_t l, std::int16_t r) { audio_out.push_back(l); audio_out.push_back(r); }
 void input_poll_cb() {}
-// The Pocket's buttons as a RetroPad (as the soft-CPU frontend on branch main):
+// The Pocket's buttons as a RetroPad:
 // L1/L2 -> L2 and R1/R2 -> R2 (the Racing gear lever). Port 1 is controller 2;
 // the core also lets player 2 use X (up) / B (down) on controller 1, and in
 // Racing Y (left) / A (right).
