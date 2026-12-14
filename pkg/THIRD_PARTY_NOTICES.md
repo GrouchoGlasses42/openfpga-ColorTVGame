@@ -1,5 +1,7 @@
 # Third-party components
 
+The core itself is MIT licensed, Copyright (c) 2026 groucho (LICENSE.txt).
+
 ## Color TV-Game Simulator
 
 The game rules, layout, colours and sounds are ported to Verilog from the Color
@@ -17,7 +19,8 @@ template, https://github.com/open-fpga/core-template.
 ## Platform image
 
 `Platforms/_images/colortvgame.bin` is derived from "Nintendo Color TV game 6"
-by Chapuisat (Flickr), https://commons.wikimedia.org/wiki/File:Nintendo_Color_TV_game_6.jpg,
+by Chapuisat (https://www.flickr.com/photos/47967705@N02/8560764154/), via
+https://commons.wikimedia.org/wiki/File:Nintendo_Color_TV_game_6.jpg,
 licensed CC BY 2.0 (https://creativecommons.org/licenses/by/2.0/). Changes:
 cropped, scaled, converted to grayscale, tone-adjusted, darkened at the bottom
 left, and overlaid with the logo below.

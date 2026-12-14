@@ -122,6 +122,7 @@ package: $(FPGA_DIR)/colortvgame.rev
 	    -e "s/@DATE@/$$(date +%Y-%m-%d)/g" "$(CORE_DIR)"/core.json
 	cp $(FPGA_DIR)/colortvgame.rev "$(CORE_DIR)"/colortvgame.rev
 	cp pkg/THIRD_PARTY_NOTICES.md "$(CORE_DIR)"/
+	cp LICENSE "$(CORE_DIR)"/LICENSE.txt
 	cp $(UPSTREAM)/LICENSE "$(CORE_DIR)"/LICENSE-color-tv-game-simulator.txt
 	# Game files for the Pocket's file browser: one per sport (7, the simulator's
 	# CTG1 files), named "YEAR. TITLE.ctg".

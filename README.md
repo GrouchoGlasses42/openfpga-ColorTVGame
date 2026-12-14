@@ -126,3 +126,13 @@ core installs as `Cores/groucho.ColorTVGame`.
   from the soft-CPU version: other widths (322) garbled fine detail on the
   screen even though screenshots looked clean.
 - Display modes: CRT Trinitron and PC Engine LT, as in the NES core.
+
+## License
+
+MIT, see [LICENSE](LICENSE). Third-party parts keep their own terms, listed in
+[pkg/THIRD_PARTY_NOTICES.md](pkg/THIRD_PARTY_NOTICES.md): the game rules come
+from the MIT-licensed [Color TV-Game Simulator](https://github.com/d-cglt/color-tv-game-simulator),
+the `fpga/` top level and APF files from Analogue's openFPGA core template, and
+the platform image from a CC BY 2.0 photo.
+
+Not affiliated with, endorsed by, or sponsored by Nintendo or Analogue.
