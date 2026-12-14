@@ -5,12 +5,41 @@
       {
         "type": "default",
         "mappings": [
-          { "id": 0, "name": "Confirm / Fire", "key": "pad_btn_a" },
-          { "id": 1, "name": "Back", "key": "pad_btn_b" },
-          { "id": 3, "name": "Fire / Serve", "key": "pad_btn_y" },
-          { "id": 10, "name": "Low Gear (Racing)", "key": "pad_trig_l" },
-          { "id": 11, "name": "High Gear (Racing)", "key": "pad_trig_r" },
-          { "id": 20, "name": "Pause", "key": "pad_btn_start" }
+          {
+            "id": 0,
+            "name": "Confirm / Fire",
+            "key": "pad_btn_a"
+          },
+          {
+            "id": 1,
+            "name": "P2 Down (Handheld)",
+            "key": "pad_btn_b"
+          },
+          {
+            "id": 2,
+            "name": "P2 Up (Handheld)",
+            "key": "pad_btn_x"
+          },
+          {
+            "id": 3,
+            "name": "Fire / Serve",
+            "key": "pad_btn_y"
+          },
+          {
+            "id": 10,
+            "name": "Low Gear (Racing)",
+            "key": "pad_trig_l"
+          },
+          {
+            "id": 11,
+            "name": "High Gear (Racing)",
+            "key": "pad_trig_r"
+          },
+          {
+            "id": 20,
+            "name": "Pause / Start",
+            "key": "pad_btn_start"
+          }
         ]
       }
     ]

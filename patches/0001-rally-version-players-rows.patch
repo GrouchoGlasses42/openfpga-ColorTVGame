@@ -1,0 +1,69 @@
+--- a/src/core.cpp
++++ b/src/core.cpp
+@@ -752,6 +752,11 @@
+                         apply_options(); break;
+                     case shooting_shots_row: shot_limit = ((shot_limit / 5 - 1 + 6 + delta) % 6 + 1) * 5; apply_options(); break;
+                     }
++                } else if (content_id < 14 && (menu_choice == rally_version_row || menu_choice == rally_players_row)) {
++                    // Switch to the sibling game; a locked direct launch follows the switch.
++                    const unsigned id = content_id ^ (menu_choice == rally_version_row ? 2u : 1u);
++                    if (direct_launch_id) direct_launch_id = id;
++                    select_game(id);
+                 } else if (content_id >= 4 && content_id <= 7 && menu_choice == 7) {
+                     ice_hockey = !ice_hockey;
+                     tennis.set_ice_hockey(ice_hockey);
+--- a/src/renderer.cpp
++++ b/src/renderer.cpp
+@@ -439,6 +439,12 @@
+                     option_row(labels[i - shooting_target_row], values[i - shooting_target_row], row_color);
+                     continue;
+                 }
++                if (state.content_id < 14 && (i == rally_version_row || i == rally_players_row)) {
++                    const bool version = i == rally_version_row;
++                    option_row(version ? "VERSION" : "PLAYERS",
++                               version ? (state.content_id & 2 ? "ORIGINAL" : "VARIANT") : (state.content_id & 1 ? "DOUBLES" : "SINGLES"), color);
++                    continue;
++                }
+                 if (state.content_id >= 4 && state.content_id <= 7 && i == 7) {
+                     option_row("ICE HOCKEY", state.ice_hockey ? "ON" : "OFF", color);
+                     continue;
+--- a/src/renderer.h
++++ b/src/renderer.h
+@@ -22,9 +22,17 @@
+                             racing_row_count };
+ enum ShootingRow : unsigned { shooting_return, shooting_start, shooting_target_row, shooting_direction_row,
+                               shooting_target_size_row, shooting_speed_row, shooting_shots_row, shooting_row_count };
+-constexpr unsigned option_count(unsigned id) { return id == 16 ? 3u : id == 15 ? static_cast<unsigned>(racing_row_count) : id == 14 ? static_cast<unsigned>(shooting_row_count) : (id >= 4 && id <= 7) ? 8u : 7u; }
++// Rally menus also choose the version and the number of players, listed above START.
++enum RallyRow : unsigned { rally_ice_hockey_row = 7, rally_version_row, rally_players_row, rally_row_count };
++constexpr unsigned option_count(unsigned id) { return id == 16 ? 3u : id == 15 ? static_cast<unsigned>(racing_row_count) : id == 14 ? static_cast<unsigned>(shooting_row_count) : static_cast<unsigned>(rally_row_count); }
++constexpr unsigned row_at(unsigned id, unsigned position) {
++    constexpr unsigned rally_order[rally_row_count] = {0, rally_version_row, rally_players_row, 1, 2, 3, 4, 5, 6, rally_ice_hockey_row};
++    return id < 14 ? rally_order[position] : position;
++}
+ constexpr bool row_visible(unsigned id, unsigned row, bool original, bool locked) {
+     if (locked && row == 0) return false;
++    if (id < 14 && row == rally_ice_hockey_row && !(id >= 4 && id <= 7)) return false;
++    if (id >= 12 && id < 14 && row == rally_version_row) return false;
+     if (!original || id == 15 || id == 16) return true;
+     return id == 14 ? row != shooting_direction_row && row != shooting_shots_row
+                     : row != 2 && row != 6 && row != 7;
+@@ -35,14 +43,14 @@
+     return count;
+ }
+ constexpr unsigned visible_row(unsigned id, unsigned index, bool original, bool locked) {
+-    for (unsigned row = 0; row < option_count(id); ++row)
+-        if (row_visible(id, row, original, locked) && index-- == 0) return row;
++    for (unsigned position = 0; position < option_count(id); ++position)
++        if (row_visible(id, row_at(id, position), original, locked) && index-- == 0) return row_at(id, position);
+     return 1;
+ }
+ constexpr unsigned visible_index(unsigned id, unsigned choice, bool original, bool locked) {
+     unsigned index = 0;
+-    for (unsigned row = 0; row < choice && row < option_count(id); ++row)
+-        index += row_visible(id, row, original, locked);
++    for (unsigned position = 0; position < option_count(id) && row_at(id, position) != choice; ++position)
++        index += row_visible(id, row_at(id, position), original, locked);
+     return index;
+ }
+ 

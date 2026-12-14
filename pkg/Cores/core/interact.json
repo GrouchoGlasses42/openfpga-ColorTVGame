@@ -3,21 +3,12 @@
     "magic": "APF_VER_1",
     "variables": [
       {
-        "name": "Reset Core",
-        "id": 0,
-        "type": "action",
-        "enabled": true,
-        "address": "0x10000000",
-        "value": 1
-      },
-      {
         "name": "Color",
         "id": 1,
         "type": "list",
         "enabled": true,
-        "address": "0x10000100",
         "persist": true,
-        "writeonly": true,
+        "address": "0x10000000",
         "defaultval": 0,
         "options": [
           {
@@ -26,38 +17,17 @@
           },
           {
             "value": 1,
-            "name": "Off"
-          }
-        ]
-      },
-      {
-        "name": "Shooting Fire Sound",
-        "id": 2,
-        "type": "list",
-        "enabled": true,
-        "address": "0x10000104",
-        "persist": true,
-        "writeonly": true,
-        "defaultval": 0,
-        "options": [
-          {
-            "value": 0,
-            "name": "On"
-          },
-          {
-            "value": 1,
-            "name": "Off"
+            "name": "Off (Grayscale)"
           }
         ]
       },
       {
         "name": "Demo Sounds",
-        "id": 3,
+        "id": 2,
         "type": "list",
         "enabled": true,
-        "address": "0x10000108",
         "persist": true,
-        "writeonly": true,
+        "address": "0x10000004",
         "defaultval": 0,
         "options": [
           {
@@ -72,12 +42,11 @@
       },
       {
         "name": "Stereo",
-        "id": 4,
+        "id": 3,
         "type": "list",
         "enabled": true,
-        "address": "0x1000010C",
         "persist": true,
-        "writeonly": true,
+        "address": "0x10000008",
         "defaultval": 0,
         "options": [
           {
@@ -91,13 +60,31 @@
         ]
       },
       {
+        "name": "Shooting Fire Sound",
+        "id": 4,
+        "type": "list",
+        "enabled": true,
+        "persist": true,
+        "address": "0x1000000C",
+        "defaultval": 0,
+        "options": [
+          {
+            "value": 0,
+            "name": "On"
+          },
+          {
+            "value": 1,
+            "name": "Off"
+          }
+        ]
+      },
+      {
         "name": "Original Features Mode",
         "id": 5,
         "type": "list",
         "enabled": true,
-        "address": "0x10000110",
         "persist": true,
-        "writeonly": true,
+        "address": "0x10000010",
         "defaultval": 0,
         "options": [
           {
@@ -115,18 +102,17 @@
         "id": 6,
         "type": "list",
         "enabled": true,
-        "address": "0x10000114",
         "persist": true,
-        "writeonly": true,
+        "address": "0x10000014",
         "defaultval": 0,
         "options": [
           {
             "value": 0,
-            "name": "Hit position"
+            "name": "Hit Position"
           },
           {
             "value": 1,
-            "name": "Paddle movement"
+            "name": "Paddle Movement"
           }
         ]
       },
@@ -135,9 +121,8 @@
         "id": 7,
         "type": "list",
         "enabled": true,
-        "address": "0x10000118",
         "persist": true,
-        "writeonly": true,
+        "address": "0x10000018",
         "defaultval": 0,
         "options": [
           {
@@ -146,189 +131,26 @@
           },
           {
             "value": 1,
-            "name": "Off"
-          }
-        ]
-      },
-      {
-        "name": "Game at Start",
-        "id": 8,
-        "type": "list",
-        "enabled": true,
-        "address": "0x1000011C",
-        "persist": true,
-        "writeonly": true,
-        "defaultval": 0,
-        "options": [
-          {
-            "value": 0,
-            "name": "First"
-          },
-          {
-            "value": 1,
-            "name": "Random"
-          }
-        ]
-      },
-      {
-        "name": "Demo Rotation",
-        "id": 9,
-        "type": "list",
-        "enabled": true,
-        "address": "0x10000120",
-        "persist": true,
-        "writeonly": true,
-        "defaultval": 0,
-        "options": [
-          {
-            "value": 0,
-            "name": "Random, 15 s"
-          },
-          {
-            "value": 1,
-            "name": "In order, 15 s"
-          },
-          {
-            "value": 2,
             "name": "Off"
           }
         ]
       },
       {
         "name": "D-Pad Sensitivity",
-        "id": 10,
-        "type": "list",
+        "id": 8,
+        "type": "slider_u32",
         "enabled": true,
-        "address": "0x10000124",
         "persist": true,
         "writeonly": true,
-        "defaultval": 0,
-        "options": [
-          {
-            "value": 1,
-            "name": "50%"
-          },
-          {
-            "value": 2,
-            "name": "75%"
-          },
-          {
-            "value": 0,
-            "name": "100%"
-          },
-          {
-            "value": 3,
-            "name": "125%"
-          },
-          {
-            "value": 4,
-            "name": "150%"
-          },
-          {
-            "value": 5,
-            "name": "200%"
-          }
-        ]
-      },
-      {
-        "name": "Analog Sensitivity",
-        "id": 11,
-        "type": "list",
-        "enabled": true,
-        "address": "0x10000128",
-        "persist": true,
-        "writeonly": true,
-        "defaultval": 0,
-        "options": [
-          {
-            "value": 1,
-            "name": "50%"
-          },
-          {
-            "value": 2,
-            "name": "75%"
-          },
-          {
-            "value": 0,
-            "name": "100%"
-          },
-          {
-            "value": 3,
-            "name": "125%"
-          },
-          {
-            "value": 4,
-            "name": "150%"
-          },
-          {
-            "value": 5,
-            "name": "200%"
-          }
-        ]
-      },
-      {
-        "name": "Dock Analog Sticks",
-        "id": 12,
-        "type": "list",
-        "enabled": true,
-        "address": "0x1000012C",
-        "persist": true,
-        "writeonly": true,
-        "defaultval": 0,
-        "options": [
-          {
-            "value": 0,
-            "name": "Off"
-          },
-          {
-            "value": 1,
-            "name": "On"
-          }
-        ]
-      },
-      {
-        "name": "Diagnostics",
-        "id": 13,
-        "type": "list",
-        "enabled": true,
-        "address": "0x10000130",
-        "persist": true,
-        "writeonly": true,
-        "defaultval": 0,
-        "options": [
-          {
-            "value": 0,
-            "name": "Off"
-          },
-          {
-            "value": 1,
-            "name": "Load bar"
-          },
-          {
-            "value": 2,
-            "name": "Test pattern"
-          },
-          {
-            "value": 3,
-            "name": "Pattern + mem load"
-          },
-          {
-            "value": 4,
-            "name": "Pattern + game"
-          },
-          {
-            "value": 5,
-            "name": "Pattern redraw"
-          },
-          {
-            "value": 6,
-            "name": "Freeze frame"
-          },
-          {
-            "value": 7,
-            "name": "Memory benchmark"
-          }
-        ]
+        "address": "0x1000001C",
+        "defaultval": 100,
+        "graphical": {
+          "signed": false,
+          "min": 25,
+          "max": 400,
+          "adjust_small": 5,
+          "adjust_large": 25
+        }
       }
     ],
     "messages": []

@@ -1,182 +1,160 @@
-# Color TV-Game for Analogue Pocket (openfpga-litex RISC-V platform)
+# Color TV-Game for Analogue Pocket: native FPGA core.
 #
-#   make host       desktop build of the Pocket frontend, for headless testing
-#   make test       run the host build and dump a few frames to build/frames/
-#   make pocket     RISC-V program: build/pocket/boot.bin
-#   make bitstream  FPGA bitstream from openfpga-litex source (Quartus in Docker)
-#   make package    SD card layout: build/sdcard/ (and build/<core>.zip)
+#   make sim        Verilator tests against the Color TV-Game Simulator (C++ reference)
+#   make savestate  regenerate the save-state chains after changing a module's registers
+#   make bitstream  FPGA bitstream (Quartus Prime Lite 21.1.1 in Docker)
+#   make package    SD card layout in build/sdcard/ and a zip in build/
 #
-# VIDEO_MODE=320 (default) reprograms the SoC's video timing for native 320x240.
-# VIDEO_MODE=266 keeps the SoC's default 266x240 timing and resamples horizontally.
+# Tools run in pinned Docker images; nothing is installed on the host.
 
 AUTHOR      ?= groucho
 # The core's shortname: shown in the Pocket's recently played list, and part of
-# the core folder name (Cores/<AUTHOR>.<CORE_NAME>). It contains spaces, so
-# every path built from it is quoted below.
-CORE_NAME   ?= 1977. Color TV-Game
+# the core folder name (Cores/<AUTHOR>.<CORE_NAME>). Keep it to letters and
+# digits: "1977. Color TV-Game" was tried and misbehaved on the Pocket.
+CORE_NAME   ?= ColorTVGame
 CORE_ID      = $(AUTHOR).$(CORE_NAME)
 PLATFORM_ID  = colortvgame
-VERSION     ?= 0.1.0
-VIDEO_MODE  ?= 320
+VERSION     ?= 0.2.0
 
-UPSTREAM     = third_party/color-tv-game-simulator
-# The simulator is compiled from a copy of its src/ with patches/*.patch applied
-# in order; the submodule itself stays unmodified.
-PATCHES      = $(sort $(wildcard patches/*.patch))
-PATCHED_DIR  = build/upstream
-UPSTREAM_SRC = $(PATCHED_DIR)/src
-UPSTREAM_VERSION := $(shell grep -m1 -o 'ColorTVGameSimulator VERSION [0-9][0-9.]*' $(UPSTREAM)/CMakeLists.txt | cut -d' ' -f3)
+UPSTREAM        = third_party/color-tv-game-simulator
+UPSTREAM_SRC    = $(UPSTREAM)/src
+QUARTUS_IMAGE   = ghcr.io/drizzt/quartus@sha256:b5b0f0b7af271a0b9e9adc0cad59ff773d8690742a1426500fd71056d2c09787
+VERILATOR_IMAGE = verilator/verilator@sha256:da7845c38c2ab84133661a1b1e2d717d028fe0bc629cc06c77bb80571e610448
 
-CORE_SOURCES = core.cpp content.cpp generator.cpp preferences.cpp \
-               tennis_b.cpp shooting.cpp opponent.cpp racing.cpp block_kuzushi.cpp \
-               audio.cpp controls.cpp demo.cpp graphics.cpp renderer.cpp
-FRONTEND_SOURCES = main.cpp settings.cpp
+RTL          = $(wildcard rtl/*.sv)
+FPGA_SOURCES = $(wildcard fpga/*.qsf fpga/*.qpf fpga/apf/* fpga/core/*.v fpga/core/*.qip fpga/core/*.sdc fpga/core/mf_pllbase/*)
 
-COMMON_FLAGS = -std=c++17 -O2 -Wall -I$(UPSTREAM_SRC) -I$(UPSTREAM)/third_party/libretro -Ipocket/src \
-               -DCORE_VERSION='"$(UPSTREAM_VERSION)"' -DCTVG_FB_WIDTH=$(VIDEO_MODE)
+# ---------------------------------------------------------------- simulation
+# Verilator builds inside the container's own filesystem (writing its output to
+# the bind-mounted repository fails on Docker Desktop for macOS) and runs there.
+VERILATOR_FLAGS = --cc --exe --build -j 8 -O3 -Wall -Wno-fatal -Wno-WIDTHEXPAND -Wno-PINCONNECTEMPTY
+REFERENCE_SOURCES = $(addprefix /work/$(UPSTREAM_SRC)/,renderer.cpp graphics.cpp tennis_b.cpp shooting.cpp racing.cpp block_kuzushi.cpp audio.cpp opponent.cpp)
 
-$(PATCHED_DIR)/.stamp: $(PATCHES) $(wildcard $(UPSTREAM)/src/*)
-	rm -rf $(PATCHED_DIR)
-	mkdir -p $(PATCHED_DIR)
-	cp -R $(UPSTREAM)/src $(PATCHED_DIR)/
-	for p in $(PATCHES); do echo "applying $$p"; patch -d $(PATCHED_DIR) -p1 --forward --batch --quiet < $$p || exit 1; done
-	touch $@
+# Each sim/*.mk adds its own sim-<name> targets and appends them to SIM_TARGETS.
+SIM_TARGETS = savestate-check sim-render sim-tennis sim-core
+-include $(wildcard sim/*.mk)
 
-$(CORE_SOURCES:%=$(UPSTREAM_SRC)/%): $(PATCHED_DIR)/.stamp
-	@true
+# ---------------------------------------------------------------- save states
+# tools/gen_savestate.py writes the save-state register chains into the RTL,
+# from the register lists of the elaborated design (Verilator --json-only on a
+# copy of the RTL without the generated code).
+SS_DIR = build/savestate
+define SAVESTATE_RUN
+	rm -rf $(SS_DIR) && mkdir -p $(SS_DIR)
+	python3 -I tools/gen_savestate.py strip rtl $(SS_DIR)/rtl
+	docker run --rm -v "$(CURDIR)":/work:ro -v "$(CURDIR)/$(SS_DIR)":/out -w /work --entrypoint bash $(VERILATOR_IMAGE) -c \
+	    "verilator --json-only -Wno-fatal --top-module ctvg_core $(SS_DIR)/rtl/*.sv --json-only-output /out/core.json -Mdir /tmp/obj > /out/verilator.log 2>&1" \
+	    || (cat $(SS_DIR)/verilator.log; exit 1)
+	python3 -I tools/gen_savestate.py apply $(SS_DIR)/core.json $(SS_DIR)/rtl rtl $(1)
+endef
 
-patched: $(PATCHED_DIR)/.stamp
+savestate:
+	$(call SAVESTATE_RUN,)
 
-# ---------------------------------------------------------------- host build
-HOST_CXX ?= c++
-HOST_DIR  = build/host
-HOST_OBJS = $(CORE_SOURCES:%.cpp=$(HOST_DIR)/core/%.o) $(FRONTEND_SOURCES:%.cpp=$(HOST_DIR)/%.o) $(HOST_DIR)/hw_host.o
+savestate-check:
+	$(call SAVESTATE_RUN,--check)
 
-host: $(HOST_DIR)/ctvg-host
+# Two lanes: the end-to-end test (sim-core, whose sessions run in parallel)
+# next to the module tests one after another. Each target's output goes to
+# build/sim-out/<target>.log; a summary follows. sim-core runs its sessions at
+# CORE_SCALE percent of their length (25 by default, one save each; make
+# sim-full: 100, two saves each).
+SIM_LANE = $(filter-out sim-core,$(SIM_TARGETS))
+sim:
+	@mkdir -p build/sim-out
+	@($(MAKE) --no-print-directory sim-core > build/sim-out/sim-core.log 2>&1; echo $$? > build/sim-out/sim-core.rc) & \
+	for t in $(SIM_LANE); do \
+	    $(MAKE) --no-print-directory $$t > build/sim-out/$$t.log 2>&1; echo $$? > build/sim-out/$$t.rc; \
+	done; \
+	wait; fail=0; \
+	for t in $(SIM_TARGETS); do \
+	    if [ "$$(cat build/sim-out/$$t.rc)" = 0 ]; then echo "ok      $$t"; \
+	    else echo "FAILED  $$t (build/sim-out/$$t.log)"; tail -15 build/sim-out/$$t.log; fail=1; fi; \
+	done; \
+	exit $$fail
 
-$(HOST_DIR)/ctvg-host: $(HOST_OBJS)
-	$(HOST_CXX) -o $@ $^
+# The release check: sim with the end-to-end sessions at full length (about an hour).
+sim-full:
+	$(MAKE) sim CORE_SCALE=100
 
-$(HOST_DIR)/core/%.o: $(UPSTREAM_SRC)/%.cpp $(PATCHED_DIR)/.stamp
-	@mkdir -p $(dir $@)
-	$(HOST_CXX) $(COMMON_FLAGS) -MMD -c $< -o $@
+# Hardware renderer vs Renderer::render_tennis, pixel for pixel.
+sim-render:
+	docker run --rm -v "$(CURDIR)":/work:ro -w /work --entrypoint bash $(VERILATOR_IMAGE) -c \
+	    "verilator $(VERILATOR_FLAGS) -Mdir /tmp/obj --top-module render_test_top \
+	     sim/render_test_top.sv rtl/rally_scene.sv rtl/rally_render.sv sim/render_test.cpp $(REFERENCE_SOURCES) \
+	     -CFLAGS '-std=c++17 -O2 -I/work/$(UPSTREAM_SRC)' 2>&1 | grep -E '^%(Warning|Error)|error:'; \
+	     /tmp/obj/Vrender_test_top"
 
-$(HOST_DIR)/%.o: pocket/src/%.cpp
-	@mkdir -p $(dir $@)
-	$(HOST_CXX) $(COMMON_FLAGS) -MMD -c $< -o $@
+# Hardware Tennis logic vs TennisB::step, full state after every frame.
+sim-tennis:
+	docker run --rm -v "$(CURDIR)":/work:ro -w /work --entrypoint bash $(VERILATOR_IMAGE) -c \
+	    "verilator $(VERILATOR_FLAGS) -Mdir /tmp/obj --top-module tennis_logic \
+	     rtl/tennis_logic.sv sim/tennis_test.cpp /work/$(UPSTREAM_SRC)/tennis_b.cpp \
+	     -CFLAGS '-std=c++17 -O2 -I/work/$(UPSTREAM_SRC)' 2>&1 | grep -E '^%(Warning|Error)|error:'; \
+	     /tmp/obj/Vtennis_logic"
 
-# Selector idle -> demo; then open Tennis and start a match with player 2 moving.
-test: host
-	@mkdir -p build/frames
-	$(HOST_DIR)/ctvg-host --frames 900 --out build/frames --dump 30,700,900 \
-	    --press 120:a --press 160:a --press 300:p2.down:120
+# Whole core, clock by clock, against the real libretro core (core.cpp and
+# everything it uses) with patches/ applied to a copy of the simulator sources
+# in build/sim-upstream: every video frame and audio sample of scripted
+# sessions. make sim-core CORE_FILTER=<name part> CORE_SCALE=<percent of frames>
+PATCHED_SRC = build/sim-upstream/src
+CORE_SOURCES = $(addprefix /work/$(PATCHED_SRC)/,renderer.cpp graphics.cpp tennis_b.cpp shooting.cpp racing.cpp \
+    block_kuzushi.cpp audio.cpp opponent.cpp demo.cpp controls.cpp content.cpp generator.cpp preferences.cpp)
+CORE_FILTER ?= all
+CORE_SCALE ?= 25
 
-# ---------------------------------------------------------------- Pocket build
-TOOLCHAIN_DIR ?= $(firstword $(wildcard .toolchain/xpack-riscv-none-elf-gcc-*/bin))
-CROSS   ?= $(if $(TOOLCHAIN_DIR),$(TOOLCHAIN_DIR)/,)riscv-none-elf-
-RV_CXX   = $(CROSS)g++
-RV_CC    = $(CROSS)gcc
-OBJCOPY  = $(CROSS)objcopy
-SIZE     = $(CROSS)size
-RV_ARCH  = -march=rv32imafdc_zicsr_zifencei -mabi=ilp32d
-# -funroll-loops: on this CPU each loop iteration costs ~10 cycles (measured), so
-# the core's per-pixel fill and copy loops gain a lot from unrolling.
-RV_FLAGS = $(RV_ARCH) -funroll-loops -ffunction-sections -fdata-sections
-RV_DIR   = build/pocket
-RV_OBJS  = $(CORE_SOURCES:%.cpp=$(RV_DIR)/core/%.o) $(FRONTEND_SOURCES:%.cpp=$(RV_DIR)/%.o) \
-           $(RV_DIR)/hw_pocket.o $(RV_DIR)/syscalls.o $(RV_DIR)/start.o
+$(PATCHED_SRC)/core.cpp: $(wildcard $(UPSTREAM_SRC)/*) $(wildcard patches/*.patch)
+	rm -rf build/sim-upstream
+	mkdir -p build/sim-upstream
+	cp -R $(UPSTREAM_SRC) build/sim-upstream/src
+	for p in patches/*.patch; do patch -s -d build/sim-upstream -p1 < $$p || exit 1; done
 
-pocket: $(RV_DIR)/boot.bin
+sim-core: $(PATCHED_SRC)/core.cpp
+	mkdir -p build/sim-out
+	docker run --rm -v "$(CURDIR)":/work:ro -v "$(CURDIR)/build/sim-out":/out -w /work --entrypoint bash $(VERILATOR_IMAGE) -c \
+	    "verilator $(VERILATOR_FLAGS) -Mdir /tmp/obj --top-module ctvg_core \
+	     $(RTL) sim/core_test.cpp $(CORE_SOURCES) \
+	     -CFLAGS '-std=c++17 -O2 -I/work/$(PATCHED_SRC) -I/work/$(UPSTREAM)/third_party/libretro' 2>&1 | grep -E '^%(Warning|Error)|error:'; \
+	     /tmp/obj/Vctvg_core '$(CORE_FILTER)' $(CORE_SCALE) $(CORE_EXTRA)"
 
-$(RV_DIR)/boot.bin: $(RV_DIR)/boot.elf
-	$(OBJCOPY) -O binary $< $@
-	$(SIZE) $<
+# ---------------------------------------------------------------- bitstream
+FPGA_DIR = build/fpga
 
-$(RV_DIR)/boot.elf: $(RV_OBJS) pocket/linker.ld
-	$(RV_CXX) $(RV_ARCH) -nostartfiles -T pocket/linker.ld -Wl,--gc-sections -Wl,-Map,$@.map \
-	    -Wl,--no-warn-rwx-segments -o $@ $(RV_OBJS) -lstdc++ -lm -lc -lgcc
+bitstream: $(FPGA_DIR)/colortvgame.rev
 
-$(RV_DIR)/core/%.o: $(UPSTREAM_SRC)/%.cpp $(PATCHED_DIR)/.stamp
-	@mkdir -p $(dir $@)
-	$(RV_CXX) $(COMMON_FLAGS) $(RV_FLAGS) -MMD -c $< -o $@
-
-$(RV_DIR)/%.o: pocket/src/%.cpp
-	@mkdir -p $(dir $@)
-	$(RV_CXX) $(COMMON_FLAGS) $(RV_FLAGS) -MMD -c $< -o $@
-
-$(RV_DIR)/%.o: pocket/src/%.c
-	@mkdir -p $(dir $@)
-	$(RV_CC) -O2 -Wall $(RV_FLAGS) -MMD -c $< -o $@
-
-$(RV_DIR)/%.o: pocket/src/%.S
-	@mkdir -p $(dir $@)
-	$(RV_CC) $(RV_ARCH) -c $< -o $@
-
-# ---------------------------------------------------------------- FPGA bitstream
-# BITSTREAM=source (default): openfpga-litex master built locally with Quartus
-#   (`make bitstream`), which includes the registered video output fix c21570d.
-# BITSTREAM=release: agg23's prebuilt 0.1.0, which garbles fine detail on screen.
-BITSTREAM     ?= source
-QUARTUS_IMAGE  = ghcr.io/drizzt/quartus@sha256:b5b0f0b7af271a0b9e9adc0cad59ff773d8690742a1426500fd71056d2c09787
-GATEWARE_DIR   = build/gateware
-
-bitstream: $(GATEWARE_DIR)/colortvgame.rev
-
-$(GATEWARE_DIR)/results/riscv.rbf: gateware/build.sh
-	@mkdir -p $(GATEWARE_DIR)
+$(FPGA_DIR)/results/ap_core.rbf: $(RTL) $(FPGA_SOURCES) fpga/build.sh
+	@mkdir -p $(FPGA_DIR)
 	docker run --rm --platform linux/amd64 --cpus 4 --memory 6g \
-	    --mount type=bind,source=$(CURDIR)/third_party/openfpga-litex,target=/source,readonly \
-	    --mount type=bind,source=$(CURDIR)/gateware,target=/tools,readonly \
-	    --mount type=bind,source=$(CURDIR)/$(GATEWARE_DIR),target=/build \
-	    $(QUARTUS_IMAGE) bash /tools/build.sh
+	    --mount type=bind,source=$(CURDIR),target=/source,readonly \
+	    --mount type=bind,source=$(CURDIR)/$(FPGA_DIR),target=/build \
+	    $(QUARTUS_IMAGE) bash /source/fpga/build.sh
 
-$(GATEWARE_DIR)/colortvgame.rev: $(GATEWARE_DIR)/results/riscv.rbf
-	python3 -I gateware/rbf_to_rev.py $< $@
+$(FPGA_DIR)/colortvgame.rev: $(FPGA_DIR)/results/ap_core.rbf
+	python3 -I tools/rbf_to_rev.py $< $@
 
 # ---------------------------------------------------------------- packaging
-RISCV_RELEASE_URL    = https://github.com/agg23/openfpga-litex/releases/download/0.1.0/agg23.RISCV_0.1.0-2023-12-03.zip
-RISCV_RELEASE_SHA256 = e2918d320ec5f64777cd390bb2a689bb064355442fd19fcef8f90924f2cec0fa
-RISCV_ZIP            = build/download/agg23.RISCV_0.1.0.zip
-SDCARD               = build/sdcard
+SDCARD   = build/sdcard
+CORE_DIR = $(SDCARD)/Cores/$(CORE_ID)
 
-$(RISCV_ZIP):
-	@mkdir -p $(dir $@)
-	curl -fL -o $@.tmp $(RISCV_RELEASE_URL)
-	echo "$(RISCV_RELEASE_SHA256)  $@.tmp" | shasum -a 256 -c -
-	mv $@.tmp $@
-
-ifeq ($(BITSTREAM),release)
-CORE_REV = $(RISCV_ZIP)
-else
-CORE_REV = $(GATEWARE_DIR)/colortvgame.rev
-endif
-
-package: $(RV_DIR)/boot.bin $(CORE_REV)
+package: $(FPGA_DIR)/colortvgame.rev
 	rm -rf $(SDCARD)
-	mkdir -p "$(SDCARD)/Cores/$(CORE_ID)" $(SDCARD)/Platforms $(SDCARD)/Assets/$(PLATFORM_ID)/common
-	cp pkg/Cores/core/*.json pkg/Cores/core/info.txt "$(SDCARD)/Cores/$(CORE_ID)"/
-	cp pkg/Cores/core/video-$(VIDEO_MODE).json "$(SDCARD)/Cores/$(CORE_ID)"/video.json
-	rm -f "$(SDCARD)/Cores/$(CORE_ID)"/video-*.json
+	mkdir -p "$(CORE_DIR)" $(SDCARD)/Platforms/_images
+	cp pkg/Cores/core/*.json pkg/Cores/core/info.txt pkg/Cores/core/icon.bin "$(CORE_DIR)"/
 	sed -i '' -e 's/@AUTHOR@/$(AUTHOR)/g' -e 's/@SHORTNAME@/$(CORE_NAME)/g' -e 's/@VERSION@/$(VERSION)/g' \
-	    -e "s/@DATE@/$$(date +%Y-%m-%d)/g" "$(SDCARD)/Cores/$(CORE_ID)"/core.json
-ifeq ($(BITSTREAM),release)
-	unzip -p $(RISCV_ZIP) Cores/agg23.RISCV/riscv.rev > "$(SDCARD)/Cores/$(CORE_ID)"/colortvgame.rev
-else
-	cp $(GATEWARE_DIR)/colortvgame.rev "$(SDCARD)/Cores/$(CORE_ID)"/colortvgame.rev
-endif
-	cp pkg/Cores/core/icon.bin "$(SDCARD)/Cores/$(CORE_ID)"/icon.bin
-	mkdir -p $(SDCARD)/Platforms/_images
+	    -e "s/@DATE@/$$(date +%Y-%m-%d)/g" "$(CORE_DIR)"/core.json
+	cp $(FPGA_DIR)/colortvgame.rev "$(CORE_DIR)"/colortvgame.rev
+	cp pkg/THIRD_PARTY_NOTICES.md "$(CORE_DIR)"/
+	cp $(UPSTREAM)/LICENSE "$(CORE_DIR)"/LICENSE-color-tv-game-simulator.txt
+	# Game files for the Pocket's file browser: one per sport (7, the simulator's
+	# CTG1 files), named "YEAR. TITLE.ctg".
+	mkdir -p $(SDCARD)/Assets/$(PLATFORM_ID)/common
+	python3 -I tools/name_games.py $(UPSTREAM)/content $(SDCARD)/Assets/$(PLATFORM_ID)/common
 	cp pkg/Platforms/$(PLATFORM_ID).json $(SDCARD)/Platforms/
 	cp pkg/Platforms/_images/$(PLATFORM_ID).bin $(SDCARD)/Platforms/_images/
-	cp $(RV_DIR)/boot.bin $(SDCARD)/Assets/$(PLATFORM_ID)/common/boot.bin
-	cp pkg/THIRD_PARTY_NOTICES.md "$(SDCARD)/Cores/$(CORE_ID)"/
-	cp $(UPSTREAM)/LICENSE "$(SDCARD)/Cores/$(CORE_ID)"/LICENSE-color-tv-game-simulator.txt
-	cp third_party/openfpga-litex/LICENSE "$(SDCARD)/Cores/$(CORE_ID)"/LICENSE-openfpga-litex.txt
 	cd $(SDCARD) && rm -f "../$(CORE_ID)_$(VERSION).zip" && zip -qr "../$(CORE_ID)_$(VERSION).zip" .
 	@echo "SD card layout in $(SDCARD); zip in build/$(CORE_ID)_$(VERSION).zip"
 
 clean:
-	rm -rf build/host build/pocket build/frames build/sdcard $(PATCHED_DIR)
+	rm -rf build/fpga build/sdcard
 
-.PHONY: patched host test pocket bitstream package clean
--include $(HOST_OBJS:.o=.d) $(RV_OBJS:.o=.d)
+.PHONY: sim sim-full savestate savestate-check sim-render sim-tennis sim-core bitstream package clean

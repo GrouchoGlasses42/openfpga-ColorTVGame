@@ -3,13 +3,13 @@
     "magic": "APF_VER_1",
     "data_slots": [
       {
-        "name": "Program",
+        "name": "Game",
         "id": 0,
         "required": true,
-        "filename": "boot.bin",
-        "parameters": "0x48",
-        "deferload": true,
-        "extensions": ["bin"],
+        "parameters": "0x109",
+        "extensions": [
+          "ctg"
+        ],
         "address": "0x00000000"
       }
     ]

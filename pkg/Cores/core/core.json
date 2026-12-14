@@ -4,7 +4,7 @@
     "metadata": {
       "platform_ids": ["colortvgame"],
       "shortname": "@SHORTNAME@",
-      "description": "Color TV-Game Simulator running on the openfpga-litex RISC-V platform",
+      "description": "Nintendo Color TV-Game 6, 15, Racing 112 and Block Kuzushi, based on the Color TV-Game Simulator",
       "author": "@AUTHOR@",
       "url": "https://github.com/d-cglt/color-tv-game-simulator",
       "version": "@VERSION@",
@@ -13,7 +13,7 @@
     "framework": {
       "target_product": "Analogue Pocket",
       "version_required": "1.1",
-      "sleep_supported": false,
+      "sleep_supported": true,
       "dock": {
         "supported": true,
         "analog_output": false

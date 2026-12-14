@@ -1,0 +1,20 @@
+diff --color -ru a/src/renderer.cpp b/src/renderer.cpp
+--- a/src/renderer.cpp	2026-12-14 13:09:35
++++ b/src/renderer.cpp	2026-12-14 13:09:35
+@@ -377,8 +377,14 @@
+             centered_text(102 + i * 16, finished ? result_choices[i] : pause_choices[i], i == choice ? 0x70e0ff : 0xffffff);
+         }
+     } else {
+-        centered_text(58, titles[state.content_id].name, 0xffffff);
+-        centered_text(70, titles[state.content_id].variant, 0xffffff);
++        // Rally games: the sport only; VERSION and PLAYERS are rows of the menu.
++        if (state.content_id < 14) {
++            const char* sports[] = {"TENNIS", "HOCKEY", "VOLLEYBALL", "PING PONG"};
++            centered_text(58, sports[state.content_id / 4], 0xffffff);
++        } else {
++            centered_text(58, titles[state.content_id].name, 0xffffff);
++            centered_text(70, titles[state.content_id].variant, 0xffffff);
++        }
+ 
+         const unsigned count = visible_count(state.content_id, state.original_features, state.direct_launch_locked);
+         const unsigned choice = visible_index(state.content_id, state.menu_choice, state.original_features, state.direct_launch_locked);
